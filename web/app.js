@@ -75,7 +75,7 @@ new MutationObserver((valtozasok) => {
 // window._lang; {name} interpolation; EN-fallback then key; dev-mode warning.
 ;(() => {
   const LS_KEY = 'marveen.lang'
-  const VALID = new Set(['hu', 'en'])
+  const VALID = new Set(['hu', 'en', 'de'])
 
   // Brand tokens ({brand} = product/brand name, {bot} = main agent display
   // name, {agentId} = canonical slug) are filled from /api/marveen once it
@@ -774,7 +774,9 @@ themeToggle.addEventListener('click', () => {
   }
   syncLangBtn()
   btn.addEventListener('click', () => {
-    const next = (window._lang || 'hu') === 'hu' ? 'en' : 'hu'
+    // Cycle hu -> en -> de -> hu.
+    const order = ['hu', 'en', 'de']
+    const next = order[(order.indexOf(window._lang || 'hu') + 1) % order.length]
     window.setLang(next)
     syncLangBtn()
   })
@@ -1981,7 +1983,7 @@ function kanbanWaitReasonText(card, reason = kanbanWaitReason(card)) {
   if (reason.kind === 'owner') return t('kanban.wait.owner')
   if (reason.kind === 'external') return reason.note || t('kanban.wait.external')
   if (reason.kind === 'date') {
-    const date = reason.until ? new Date(reason.until * 1000).toLocaleDateString(_lang === 'en' ? 'en-US' : 'hu-HU', { month: 'short', day: 'numeric' }) : t('kanban.wait.date')
+    const date = reason.until ? new Date(reason.until * 1000).toLocaleDateString((_lang === 'en' ? 'en-US' : _lang === 'de' ? 'de-DE' : 'hu-HU'), { month: 'short', day: 'numeric' }) : t('kanban.wait.date')
     return reason.expired ? `${date} · ${t('kanban.wait.expired')}` : date
   }
   const open = (card.blockers || []).filter((blocker) => blocker.status !== 'done')
@@ -3555,11 +3557,11 @@ async function showCardDetail(card) {
     </div>
     <div class="meta-item">
       <span class="meta-label">${t('kanban.meta.start')}</span>
-      <span class="meta-value">${card.start_date ? new Date(card.start_date * 1000).toLocaleDateString(_lang === 'en' ? 'en-US' : 'hu-HU') : t('kanban.meta.none')}</span>
+      <span class="meta-value">${card.start_date ? new Date(card.start_date * 1000).toLocaleDateString((_lang === 'en' ? 'en-US' : _lang === 'de' ? 'de-DE' : 'hu-HU')) : t('kanban.meta.none')}</span>
     </div>
     <div class="meta-item">
       <span class="meta-label">${t('kanban.meta.deadline')}</span>
-      <span class="meta-value">${card.due_date ? new Date(card.due_date * 1000).toLocaleDateString(_lang === 'en' ? 'en-US' : 'hu-HU') : t('kanban.meta.none')}</span>
+      <span class="meta-value">${card.due_date ? new Date(card.due_date * 1000).toLocaleDateString((_lang === 'en' ? 'en-US' : _lang === 'de' ? 'de-DE' : 'hu-HU')) : t('kanban.meta.none')}</span>
     </div>
     <div class="meta-item">
       <span class="meta-label">${t('kanban.meta.active')}</span>
@@ -9743,7 +9745,7 @@ function renderWeekView(data) {
   const grid = document.getElementById('weekGrid')
   grid.innerHTML = ''
 
-  const locale = _lang === 'en' ? 'en-US' : 'hu-HU'
+  const locale = (_lang === 'en' ? 'en-US' : _lang === 'de' ? 'de-DE' : 'hu-HU')
   const dayNums = [1, 2, 3, 4, 5, 6, 0]
   // Jan 6 2025 = Mon; offset by dayNums index to get each weekday
   const dayNames = dayNums.map(dow => new Date(2025, 0, 6 + (dow === 0 ? 6 : dow - 1)).toLocaleDateString(locale, { weekday: 'narrow' }))
@@ -12086,7 +12088,7 @@ function renderOssInventory() {
   const entries = data.entries
   const transitive = entries.filter((e) => !e.direct).length
   countEl.textContent = String(entries.length - transitive)
-  const when = data.generated_at ? new Date(data.generated_at).toLocaleString(window._lang === 'en' ? 'en-GB' : 'hu-HU') : '?'
+  const when = data.generated_at ? new Date(data.generated_at).toLocaleString((window._lang === 'en' ? 'en-GB' : window._lang === 'de' ? 'de-DE' : 'hu-HU')) : '?'
   metaEl.textContent = t('oss.meta', { total: entries.length, transitive, when })
   // Clones the generator counts but does not list (no name, path or origin),
   // one sentence per reason, saying what the generator checked: the clone's
@@ -13047,7 +13049,7 @@ function renderWebLogins() {
       ? t('vault.weblogin.card.last', {
           result: _webLoginResultText(e.lastResult),
           agent: e.lastAgent || '',
-          time: e.lastAttemptAt ? new Date(e.lastAttemptAt).toLocaleString(window._lang === 'en' ? 'en-GB' : 'hu-HU') : '',
+          time: e.lastAttemptAt ? new Date(e.lastAttemptAt).toLocaleString((window._lang === 'en' ? 'en-GB' : window._lang === 'de' ? 'de-DE' : 'hu-HU')) : '',
         })
       : t('vault.weblogin.card.never')
     return `
@@ -16826,7 +16828,7 @@ function weekSegments(resetsAt, nowSec, lang, timeZone) {
   if (typeof nowSec !== 'number' || !Number.isFinite(nowSec)) return null
   const start = resetsAt - WEEK
   if (resetsAt <= nowSec || nowSec < start) return null
-  const locale = lang === 'en' ? 'en-US' : 'hu-HU'
+  const locale = (lang === 'en' ? 'en-US' : lang === 'de' ? 'de-DE' : 'hu-HU')
   const fmt = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' })
   // Local calendar date of an instant as one comparable number (YYYYMMDD).
   const dateKey = (sec) => {
@@ -16936,7 +16938,7 @@ function renderQuotaStrip(q, fable) {
     if (w.expired) {
       tail = ' · ' + t('overview.quota.expired')
     } else if (typeof w.resetsAt === 'number' && w.resetsAt > nowSec) {
-      const at = new Date(w.resetsAt * 1000).toLocaleString(window._lang === 'en' ? 'en-US' : 'hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      const at = new Date(w.resetsAt * 1000).toLocaleString((window._lang === 'en' ? 'en-US' : window._lang === 'de' ? 'de-DE' : 'hu-HU'), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
       tail = ' · ' + t('overview.quota.resets_in', { d: formatDurationShort(w.resetsAt - nowSec), at })
     }
     // This row's own collector age travels with it: the shared age line
@@ -21379,7 +21381,7 @@ function renderClaudePlanUsage(plan, observed) {
     if (expired) {
       tail = ' · ' + t('overview.quota.expired')
     } else if (typeof w.resetsAt === 'number') {
-      const at = new Date(w.resetsAt * 1000).toLocaleString(_lang === 'en' ? 'en-US' : 'hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      const at = new Date(w.resetsAt * 1000).toLocaleString((_lang === 'en' ? 'en-US' : _lang === 'de' ? 'de-DE' : 'hu-HU'), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
       tail = ' · ' + t('settings.claude_plans.resets', { d: formatDurationShort(w.resetsAt - nowSec), at })
     }
     const row = document.createElement('div')
@@ -21493,7 +21495,7 @@ async function loadClaudePlansReadiness() {
 function claudeModelLimitResetText(e) {
   if (typeof e.resetsAt !== 'number') return e.resetsText || '?'
   const d = new Date(e.resetsAt)
-  const loc = _lang === 'en' ? 'en-US' : 'hu-HU'
+  const loc = (_lang === 'en' ? 'en-US' : _lang === 'de' ? 'de-DE' : 'hu-HU')
   const time = d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })
   return d.toDateString() === new Date().toDateString()
     ? time
@@ -23460,7 +23462,7 @@ let promisesLoadSequence = 0
 
 function formatPromiseDue(unix) {
   // Unix seconds, in the browser's own timezone; the locale follows the UI language.
-  const locale = window._lang === 'en' ? 'en-GB' : 'hu-HU'
+  const locale = (window._lang === 'en' ? 'en-GB' : window._lang === 'de' ? 'de-DE' : 'hu-HU')
   return new Date(unix * 1000).toLocaleString(locale, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
@@ -25272,7 +25274,7 @@ function gromzoOrgWarn(s) {
 // and only while the card is still on the page.
 const GROMZO_STATUS_REFRESH_MS = 15000
 function gromzoUntilText(untilMs, lang) {
-  return new Date(untilMs).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'hu-HU', { hour: '2-digit', minute: '2-digit' })
+  return new Date(untilMs).toLocaleTimeString((lang === 'en' ? 'en-GB' : lang === 'de' ? 'de-DE' : 'hu-HU'), { hour: '2-digit', minute: '2-digit' })
 }
 function gromzoScheduleStatusRefresh(isConnected, reload, setT) {
   return setT(() => { if (isConnected()) reload() }, GROMZO_STATUS_REFRESH_MS)
@@ -26083,7 +26085,7 @@ function gromzoScheduleStatusRefresh(isConnected, reload, setT) {
 
   // Format date as short label (e.g. "jún 15" / "Jun 15")
   function fmtDateShort(d) {
-    return d.toLocaleDateString(typeof _lang !== 'undefined' && _lang === 'en' ? 'en-US' : 'hu-HU', { month: 'short', day: 'numeric' })
+    return d.toLocaleDateString(typeof _lang !== 'undefined' && (_lang === 'en' ? 'en-US' : _lang === 'de' ? 'de-DE' : 'hu-HU'), { month: 'short', day: 'numeric' })
   }
 
   // Return header tick labels for the visible range

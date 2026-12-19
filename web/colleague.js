@@ -14,7 +14,7 @@
 
   // --- i18n: the dashboard's language files (window._i18n), the dashboard's lookup rule ---
   let lang = 'hu'
-  try { const v = localStorage.getItem('marveen.lang'); if (v === 'en' || v === 'hu') lang = v } catch { /* storage blocked */ }
+  try { const v = localStorage.getItem('marveen.lang'); if (v === 'en' || v === 'hu' || v === 'de') lang = v } catch { /* storage blocked */ }
   document.documentElement.lang = lang
   function t(key, params) {
     const str = (window._i18n && window._i18n[lang] && window._i18n[lang][key]) ||
@@ -113,7 +113,7 @@
 
   function fmtTime(iso) {
     const d = new Date(iso)
-    return isNaN(d.getTime()) ? '' : d.toLocaleString(document.documentElement.lang === 'en' ? 'en-US' : 'hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    return isNaN(d.getTime()) ? '' : d.toLocaleString(({ en: 'en-US', de: 'de-DE' })[document.documentElement.lang] || 'hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
   }
 
   async function loadVault() {

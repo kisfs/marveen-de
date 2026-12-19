@@ -251,8 +251,8 @@ export async function tryHandleStatic(ctx: RouteContext, webDir: string, storeDi
 
   if (path.startsWith('/lang/')) {
     const langFile = path.replace('/lang/', '')
-    // Allowlist: only the two known language files (no path traversal).
-    if (langFile === 'hu.js' || langFile === 'en.js') {
+    // Allowlist: only the known language files (no path traversal).
+    if (langFile === 'hu.js' || langFile === 'en.js' || langFile === 'de.js') {
       // AVATARSROUTE1203: not followed elsewhere (a symlinked hu.js would run its target in the owner's page)
       serveContainedFile(req, res, join(webDir, 'lang'), join(webDir, 'lang', langFile), 'js')
       return true
