@@ -1,6 +1,6 @@
 ---
 name: skill-management
-description: Skills auflisten, ansehen, erstellen, patchen oder löschen. Deine eigenen (der .claude/skills-Ordner deines Arbeitsverzeichnisses) änderst du direkt; die globalen (~/.claude/skills/) liest du hier und änderst sie nur über einen Vorschlag. Verwende ihn, wenn der Inhaber nach den verfügbaren Skills fragt, einen bestehenden Skill ändern will oder wenn eine Retrospektive Skill-Änderungen vorschlägt. Startet beim Befehl "/skills" oder bei Skill-bezogenen Retrospektive-Schritten.
+description: Skills auflisten, ansehen, erstellen, patchen oder löschen. Deine eigenen (der .claude/skills-Ordner deines Arbeitsverzeichnisses) änderst du direkt; die globalen (~/.claude/skills/) liest du hier und änderst sie nur über einen Vorschlag. Verwende ihn, wenn der Inhaber nach den verfügbaren Skills fragt, einen bestehenden Skill ändern will oder wenn eine Retrospektive Skill-Änderungen vorschlägt. Startet beim Befehl "/skills" oder bei Retrospektive-Schritten, die Skills betreffen.
 ---
 
 # Skill-Verwaltung -- CRUD für die Skill-Bibliothek
@@ -102,7 +102,7 @@ Gezielte Änderung eines bestehenden Skills:
    der GESAMTE korrigierte Text geht als Vorschlag unter demselben Namen (siehe "Einen globalen Skill ändern")
 2. Bestimme den zu ändernden Abschnitt anhand der Eingabe des Inhabers oder des Retrospektive-Vorschlags
 3. Führe eine gezielte Änderung durch (alter Text -> neuer Text), kein vollständiges Neuschreiben
-4. Wenn du eine Stolperfalle aus einer Laufzeit-Entdeckung ergänzt, hänge sie an den Abschnitt Stolperfallen (Pitfalls) an
+4. Wenn du eine Stolperfalle ergänzt, die sich erst im Betrieb gezeigt hat, hänge sie an den Abschnitt Stolperfallen (Pitfalls) an
 5. Halte den Grund des Patches im Abschnitt Stolperfallen fest, wenn er aus einer Fehlerbehebung stammt
 
 Regeln:
@@ -118,8 +118,8 @@ Regeln:
 ```bash
 rm -rf "./.claude/skills/${NAME}"
 ```
-   (Manche Agenten-Profile verbieten `rm`: dann frag den Hauptagenten.) Einen globalen Skill löscht kein Agent: ihn
-   aus der Flotte zu entfernen, entscheidet der Inhaber, auf der Skills-Seite des Dashboards.
+   (Manche Agenten-Profile verbieten `rm`: dann frag den Hauptagenten.) Einen globalen Skill löscht kein Agent: Ob er
+   aus der Flotte entfernt wird, entscheidet der Inhaber, auf der Skills-Seite des Dashboards.
 4. Aktualisiere deinen Index (siehe "Skill-Index neu erzeugen")
 
 Regeln:
@@ -200,32 +200,32 @@ Disk usage: {size}
 
 ## Skill-Index neu erzeugen
 
-Wenn deine eigenen Skills erstellt, gepatcht oder gelöscht werden, erzeuge DEINEN Index neu: das `scripts/skill-index.sh` der Installation
-mit deinem Arbeitsverzeichnis als Argument (der genaue Pfad steht in deiner CLAUDE.md). Es schreibt
+Wenn deine eigenen Skills erstellt, gepatcht oder gelöscht werden, erzeuge DEINEN Index neu: Ruf das `scripts/skill-index.sh` der Installation
+mit deinem Arbeitsverzeichnis als Argument auf (der genaue Pfad steht in deiner CLAUDE.md). Es schreibt
 `./.claude/skills/.skill-index.md` und führt dabei die globalen Skills mit deinen zusammen. Den globalen Index
 (`~/.claude/skills/.skill-index.md`) schreibst nicht du.
 
 ## Einen globalen Skill ändern
 
-`~/.claude/skills/` wird von jedem Agenten geladen, deshalb geht ein neuer globaler Skill oder eine Korrektur daran nur als Vorschlag:
+`~/.claude/skills/` wird von jedem Agenten geladen, deshalb kannst du einen neuen globalen Skill oder eine Korrektur daran nur als Vorschlag einreichen:
 
 1. Schreib die vollständige SKILL.md als Entwurf in dein Arbeitsverzeichnis (z. B. `./.claude/skill-javaslat/SKILL.md`);
    bei einer Korrektur geh vom aktuellen Text aus (`cat ~/.claude/skills/{name}/SKILL.md`) und schick den GESAMTEN korrigierten Text
-2. Schreib in ein oder zwei Sätzen, warum, in eine Begründungsdatei daneben
-3. Schick ihn mit dem Dashboard-Helfer, den deine CLAUDE.md nennt (`marveen-api.sh`), Verb `skill-propose`:
+2. Schreib die Begründung in ein oder zwei Sätzen in eine Datei daneben
+3. Schick ihn mit dem Dashboard-Helfer, den deine CLAUDE.md nennt (`marveen-api.sh`), mit dem Verb `skill-propose`:
    `skill-propose {name} <draft SKILL.md> --reason-file <reason file>` (es ruft `POST /api/skills/propose` auf)
 
 Ob er sofort live geht oder auf die Freigabe des Inhabers wartet, hängt vom Skill-Quarantäne-Schalter der Installation ab; das
-Feld `live` der Antwort sagt, welches von beiden. Ein bereits vorhandener Name wird zum Ersatz, und die alte Version wird gesichert.
+Feld `live` der Antwort zeigt, was davon zutrifft. Gibt es den Namen schon, ersetzt der Vorschlag den bisherigen Skill, und die alte Version wird gesichert.
 
 ## Stolperfallen
 
-- Schreib NICHT nach `~/.claude/skills/`, in den `.claude/skills/` eines anderen Agenten oder in den `.claude/skills/` des Installationsstamms: jeder
-  davon wird auch von anderen Sessions als deiner geladen, und das Schreib-Gate eines Sub-Agenten verweigert sie. Dein eigener Ordner ist frei.
+- Schreib NICHT nach `~/.claude/skills/`, in den `.claude/skills/` eines anderen Agenten oder in den `.claude/skills/` des Installationsstamms: jeden
+  davon laden auch andere Sessions als deine, und das Schreib-Gate eines Sub-Agenten verweigert dort das Schreiben. Dein eigener Ordner ist frei.
 - Der Hauptagent hat keinen privaten Skill-Ordner: sein Arbeitsverzeichnis ist der Installationsstamm, also wird sein `./.claude/skills`
   auch von jedem Sub-Agenten geladen. Deshalb schlägt auch der Hauptagent jeden neuen oder geänderten Skill vor.
 - Lösche Skills NICHT automatisch ohne Bestätigung des Inhabers
-- Erstelle KEINE Skills für einmalige Aufgaben (prüfe die Regel des 2+ maligen Vorkommens)
+- Erstelle KEINE Skills für einmalige Aufgaben (prüfe die Regel: mindestens zwei Vorkommen)
 - Audit-Ergebnisse sind Empfehlungen, sie werden nicht automatisch ausgeführt
 - Die `.skill-index.md` dient nur dem L0-Matching; die vollständige SKILL.md ist L1
 - Unter macOS weicht die `stat`-Syntax von Linux ab; die Audit-Befehle behandeln beide

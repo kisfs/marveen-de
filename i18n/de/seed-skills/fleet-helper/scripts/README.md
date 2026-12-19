@@ -40,14 +40,14 @@ entscheiden dann, dass es nichts zu melden gibt. Das sind größtenteils verschw
 
 Die naive Lösung, "den LLM-Turn überspringen, wenn sich nichts geändert hat", kann unsicher sein: Wenn dein
 Kanal-Transport (z. B. ein Telegram-MCP-Server über eine stdio-Pipe) darauf angewiesen ist, dass der
-Agent regelmäßig einen lokalen Tool-Aufruf macht, um verbunden zu bleiben, lässt das komplette Überspringen
-des Turns die Pipe untätig werden und die Verbindung abbrechen (eingehende Nachrichten gehen verloren).
+Agent regelmäßig einen lokalen Tool-Aufruf macht, um verbunden zu bleiben, wird die Pipe beim kompletten Überspringen
+des Turns untätig, und die Verbindung bricht ab (eingehende Nachrichten gehen verloren).
 
-Das Muster, das die Einsparung OHNE dieses Risiko holt:
+Das Muster, das die Einsparung OHNE dieses Risiko bringt:
 
 1. Behalte den Heartbeat-Turn, aber mach ihn billig. Die verpflichtende erste
    Aktion des Heartbeats ist, ein einzelnes `gate.py` über die Shell auszuführen. **Dieser eine Bash-Aufruf IST der
-   lokale Keep-alive-Tool-Aufruf** - der Transport bleibt warm.
+   lokale Keep-alive-Tool-Aufruf** - der Transport bleibt aktiv.
 2. `gate.py` erledigt alle deterministischen Prüfungen (Mailfilter, Kanban-SQL,
    Kalenderdurchsicht) außerhalb des Modells und gibt ein kompaktes JSON mit einem `has_signal`-Flag aus.
 3. Wenn `has_signal == false`: Das Modell schreibt eine kurze Zeile und hört auf. Keine
@@ -58,14 +58,14 @@ Das Muster, das die Einsparung OHNE dieses Risiko holt:
 Die Token-Einsparung kommt nicht vom Überspringen des Turns (der Keep-alive-Aufruf war
 ohnehin verpflichtend), sondern davon, dass "das LLM arbeitet sich in jedem Zyklus durch
 AppleScript+SQL+Filtern" ersetzt wird durch "das LLM führt ein Gate aus + liest ein winziges
-JSON". Am Kern von Scheduler/Runner sind null Änderungen nötig: Es ist rein eine
-Umformulierung des Heartbeat-Prompts plus das Gate-Skript.
+JSON". Am Kern von Scheduler und Runner muss nichts geändert werden: Es braucht nur einen
+umformulierten Heartbeat-Prompt und das Gate-Skript.
 
-Stolperfallen bei der Zeitplanung (auf die harte Tour in einem Live-Test gelernt):
+Stolperfallen bei der Zeitplanung (in einem Live-Test schmerzhaft gelernt):
 
 1. **Vermeide Cron-Kollisionen mit anderen Heartbeats.** Wenn zwei Heartbeats in derselben
    Minute in derselben Session landen, verliert einer immer (er wird vom Turn des anderen
-   geschluckt), und sein Zyklus läuft still nie. Eine `*/30`-Aufgabe (:00,:30)
+   geschluckt), und sein Zyklus fällt stillschweigend jedes Mal aus. Eine `*/30`-Aufgabe (:00,:30)
    kollidiert immer mit einer `*/15`-Aufgabe (:00,:15,:30,:45). Plane einen Heartbeat mit Gate NICHT
    auf :00/:15/:30/:45 (oder eine Minute, die ein anderer Heartbeat nutzt) - wähle
    versetzte Minuten, z. B. `7,23,37,53 * * * *`. Das war der eigentliche Grund, warum unsere
@@ -91,4 +91,4 @@ mail_rules.example.json  # copy to mail_rules.json (gitignored) with real values
 - `mail_rules.json` (deine echten Absender) muss per gitignore ausgeschlossen sein (siehe `.gitignore`).
 
 ## Lizenz
-MIT, im Einklang mit dem übergeordneten Projekt (ClaudeClaw / marveen).
+MIT, wie das übergeordnete Projekt (ClaudeClaw / marveen).

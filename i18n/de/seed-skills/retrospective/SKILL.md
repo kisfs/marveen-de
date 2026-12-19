@@ -1,6 +1,6 @@
 ---
 name: retrospective
-description: Analysiere die aktuelle Session auf Verbesserungsmöglichkeiten bei Skills, Gedächtnis und Arbeitsablauf. Startet einen Sub-Agenten für eine unvoreingenommene Analyse. Nutze ihn, wenn eine Session komplexe Problemlösung, Fehlerbehebung, Korrekturen durch den Inhaber oder mehrstufige Arbeitsabläufe enthielt. Startet auf den Befehl "/retrospective" oder am Ende einer Session nach umfangreicher Arbeit.
+description: Analysiere die aktuelle Session auf Verbesserungsmöglichkeiten bei Skills, Gedächtnis und Arbeitsablauf. Startet einen Sub-Agenten für eine unvoreingenommene Analyse. Nutze ihn, wenn eine Session komplexe Problemlösung, Fehlerbehebung, Korrekturen durch den Inhaber oder mehrstufige Arbeitsabläufe enthielt. Wird mit dem Befehl "/retrospective" oder am Ende einer Session nach umfangreicher Arbeit aufgerufen.
 ---
 
 # Retrospektive -- Session-Analyse & Verbesserung
@@ -168,4 +168,4 @@ curl -s -X POST -H "Authorization: Bearer $(cat store/.dashboard-token)" \
 | memoria-heartbeat | Die Retrospektive ist die eigenständige, gründlichere Version. Der Heartbeat macht A/B/C nebenbei; die Retrospektive macht es gründlich, mit Freigabe des Inhabers |
 | skill-factory | Die Retrospektive schlägt Skills vor; skill-factory legt sie an. Die Retrospektive kann skill-factory für CREATE-Maßnahmen aufrufen |
 | DREAM.md | Nächtliche Konsolidierung. Die Retrospektive läuft auf Anfrage, sofort |
-| /handoff | Die Retrospektive analysiert; die Übergabe überträgt. Unterschiedliche Zwecke |
+| /handoff | Die Retrospektive analysiert, die Übergabe gibt die Arbeit weiter. Unterschiedliche Zwecke |

@@ -10,7 +10,7 @@ description: Die Marveen Bridge und ihre "Service tabs" dem Inhaber empfehlen un
     Datenbank-Admin, deine eigene Webapp, Dev-Server). Einmal, im Zusammenhang mit
     dem Ereignis.
 (b) FRÜHER MOMENT NACH DER INSTALLATION: einmal, in den ersten Tagen, in einem
-    Gespräch, in dem der Inhaber ohnehin mit dir spricht. NICHT in der Minute der
+    Gespräch, in dem der Inhaber ohnehin mit dir spricht. NICHT gleich bei der
     Installation; da hat der Inhaber anderes zu tun.
 (c) FRAGE: Wenn der Inhaber fragt, wie er das
     System bequemer erreicht, was er auf dem Handy oder einem anderen Computer sehen kann, wie die Nutzung
@@ -18,8 +18,8 @@ description: Die Marveen Bridge und ihre "Service tabs" dem Inhaber empfehlen un
     in der Antwort vorkommen. Das ist kein aufgedrängtes Angebot, sondern eine Antwort, also kannst du sie
     auf eine Frage hin immer erwähnen.
 
-KEIN Auslöser: das Marveen-Dashboard selbst (die Bridge zeigt es standardmäßig an), und
-auch das bloße Vorhandensein eines Dienstes, der schon lange läuft, ist kein Auslöser.
+KEIN Auslöser sind das Marveen-Dashboard selbst (die Bridge zeigt es standardmäßig an) und
+das bloße Vorhandensein eines Dienstes, der schon lange läuft.
 
 DIE "EINMAL"-REGEL GILT JE ZWEIG: (a) und (b) dürfen sich jeweils einmal
 von sich aus melden; (c) darf eine Frage immer beantworten. Hat der Inhaber einmal nein gesagt,
@@ -28,7 +28,7 @@ bringt kein Zweig das Thema VON SICH AUS wieder auf, aber seine Frage beantworte
 ## Schritt 1: messen, ob es eine gekoppelte Bridge gibt (nicht raten)
 Bei der Kopplung schreibt der Enroll-Schritt eine eingeschränkte Zeile in die Datei authorized_keys,
 und derselbe Schritt trägt das Gerät in die Marveen-Datenbank ein (device_keys).
-Für die Messung nimm die Datei-Spur, weil sie auf jeder Installation ohne separates
+Für die Messung nimm die Datei-Spur, weil sie auf jeder Installation ohne zusätzliches
 Werkzeug lesbar ist (das mitgelieferte Rezept verlässt sich nicht auf sqlite3, weil es auf vielen
 Linux-Rechnern von Kunden nicht installiert ist):
 ```bash
@@ -58,22 +58,22 @@ Beschreibe den genauen Weg, mit den tatsächlichen Beschriftungen der Oberfläch
 > du möchtest, erreichst du ihn auch in einem eigenen Tab in der Marveen Bridge: Öffne oben rechts im
 > Menü "Connection", trage im Abschnitt "Service tabs" seinen
 > Namen und den Port ([Port]) ein und klicke dann auf den Button "Add". Die Änderung wird
-> bei der nächsten Neuverbindung wirksam, und nur die Ports, die du hinzugefügt hast,
+> beim nächsten Verbindungsaufbau wirksam, und nur die Ports, die du hinzugefügt hast,
 > lassen sich öffnen.
 
 ## Zweig (B): kein gemessenes Zeichen einer gekoppelten Bridge
 Einmal, höflich, im Zusammenhang mit dem Port-Ereignis:
 
-> [Dienstname] läuft auf diesem Rechner auf Port [Port]. Wenn du
-> Marveen und interne Dienste wie diesen von deinem eigenen Computer aus in einem eigenen Fenster erreichen möchtest,
-> dafür ist die App Marveen Bridge da:
+> [Dienstname] läuft auf diesem Rechner auf Port [Port]. Um
+> Marveen und interne Dienste wie diesen von deinem eigenen Computer aus in einem eigenen Fenster zu erreichen,
+> gibt es die App Marveen Bridge:
 > https://aiamindennapokban.hu/marveen#bridge
 > Wenn du sie schon nutzt, kannst du auch diesen Port im Menü unter "Connection"
 > im Abschnitt "Service tabs" hinzufügen.
 
 ## Feste Regeln (nicht aufweichen)
 - **Der Link ist immer die Download-SEITE** (https://aiamindennapokban.hu/marveen#bridge),
-  nie eine direkte Datei-URL. Der Download liegt hinter E-Mail und Einwilligung,
+  nie eine direkte Datei-URL. Vor dem Download stehen E-Mail-Angabe und Einwilligung,
   und dieser Schritt erfasst den Lead; ein Datei-Link würde ihn stillschweigend umgehen.
 - **Versprich kein automatisches Hinzufügen.** Der Inhaber fügt den Port in der Bridge hinzu,
   und auch die Serverseite lässt nur die Ports zu, die er hinzugefügt hat (Allowlist).
@@ -83,9 +83,9 @@ Einmal, höflich, im Zusammenhang mit dem Port-Ereignis:
 - **Einmal.** Nach einer Ablehnung oder einem "kenne ich" kommt das Thema von dir aus nicht mehr auf.
 
 ## Stolperfallen
-- Die Beschriftungen ("Connection", "Service tabs", "Add") sind die englische Oberfläche der Bridge (ihre Sprache folgt der des
+- Die Beschriftungen ("Connection", "Service tabs", "Add") stammen aus der englischen Oberfläche der Bridge (sie übernimmt die Sprache des
   Computers; eine ungarische Bridge zeigt `Kapcsolat`, `Szolgáltatás-lapok`, `Hozzáadás`). Ändert sich die Oberfläche, muss dieser Skill zusammen mit dem Release aktualisiert werden,
-  sonst lügt die Wegbeschreibung.
+  sonst führt die Wegbeschreibung in die Irre.
 - `authorized_keys` (und das device_keys-Register dahinter) kann
   mehrere Zeilen enthalten: mehrere Geräte, alte Kopplungen. Die Anzahl sagt nichts über
   die Aktivität eines Geräts, nur dass eine Kopplung stattgefunden hat; das reicht für die Entscheidung,

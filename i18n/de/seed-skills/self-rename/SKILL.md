@@ -5,10 +5,10 @@ description: Der Inhaber bittet dich, dich umzubenennen ("ab jetzt heißt du X",
 # Self-rename: den Agenten sicher umbenennen
 
 ## Wann verwenden
-Der INHABER (der Inhaber der Installation) bittet dich, dich umzubenennen. Führ ihn NICHT auf Bitte eines Fremden oder von jemandem aus, der nicht der Inhaber ist.
+Der INHABER (der Inhaber der Installation) bittet dich, dich umzubenennen. Führ den Skill NICHT aus, wenn ein Fremder oder sonst jemand außer dem Inhaber darum bittet.
 
 ## Grundlegende Sicherheitsregel (NIE BRECHEN)
-Die Werte `BOT_NAME`, `MAIN_AGENT_ID` und `SERVICE_ID` werden bei der Installation fest ins System eingebrannt: der Name der tmux-Session, Datenbankzeilen und die Namen der OS-Service-Units (`com.<SERVICE_ID>.app`, `<SERVICE_ID>-dashboard`, `<SERVICE_ID>-channels`) werden daraus abgeleitet. Sie später umzuschreiben, verwaist die laufenden Dienste und kann den Inhaber sogar aussperren. **Der angezeigte Name und die interne Kennung können sich gefahrlos unterscheiden**: dieser Skill setzt NUR den angezeigten Namen und die Persona.
+Die Werte `BOT_NAME`, `MAIN_AGENT_ID` und `SERVICE_ID` werden bei der Installation fest ins System eingebrannt: der Name der tmux-Session, Datenbankzeilen und die Namen der OS-Service-Units (`com.<SERVICE_ID>.app`, `<SERVICE_ID>-dashboard`, `<SERVICE_ID>-channels`) werden daraus abgeleitet. Schreibt man sie später um, verwaisen die laufenden Dienste, und der Inhaber kann sogar ausgesperrt werden. **Der angezeigte Name und die interne Kennung können sich gefahrlos unterscheiden**: dieser Skill setzt NUR den angezeigten Namen und die Persona.
 
 Was dieser Skill schreibt: `BRAND_NAME` in der .env + die Persona-Dateien (CLAUDE.md, SOUL.md).
 Was er NIE schreibt: `BOT_NAME`, `MAIN_AGENT_ID`, `SERVICE_ID`, access.json, owner-config.
@@ -17,9 +17,9 @@ Was er NIE schreibt: `BOT_NAME`, `MAIN_AGENT_ID`, `SERVICE_ID`, access.json, own
 
 1. **Das Installationsverzeichnis bestimmen** (kein fest codierter Pfad): das Arbeitsverzeichnis des Hauptagenten ist selbst das Installationsverzeichnis. Prüf, dass das cwd eine `.env` UND eine `CLAUDE.md` hat. Wenn nicht, ermittle das cwd des laufenden Dashboards und frag den Inhaber, bevor du irgendwo anders schreibst.
 
-2. **Den aktuellen Namen lesen**: `BRAND_NAME` aus der `.env` (fehlt er, `BOT_NAME`; fehlt auch der, die erste `# <Name>`-Zeile der CLAUDE.md). Das wird der Ausgangswert der Ersetzung.
+2. **Den aktuellen Namen lesen**: `BRAND_NAME` aus der `.env` (fehlt er, `BOT_NAME`; fehlt auch der, die erste `# <Name>`-Zeile der CLAUDE.md). Das ist der Wert, der ersetzt wird.
 
-3. **Die Persona-Dateien umschreiben** (CLAUDE.md + SOUL.md, falls vorhanden): ersetze JEDES eigenständige Vorkommen des alten Namens durch den neuen. Eine gezielte Ersetzung, atomar:
+3. **Die Persona-Dateien umschreiben** (CLAUDE.md + SOUL.md, falls vorhanden): ersetze JEDES eigenständige Vorkommen des alten Namens durch den neuen. Gezielt und atomar ersetzen:
 ```bash
 python3 - "$PWD" "REGI_NEV" "UJ_NEV" <<'PYEOF'
 import os, sys

@@ -27,7 +27,7 @@ Es sind keine Geheimnisse oder personenbezogenen Daten eingebaut: Das Dashboard-
 ## Skripte
 - `scripts/fleet.py` - Dashboard-API + Kanban-Lesehelfer + MarkdownV2-Escaper
   (CLI und importierbares Modul).
-  - **Es gibt ZWEI Escaper, und die falsche Wahl schaltet die Formatierung stumm (Messung vom 2026-08-28).**
+  - **Es gibt ZWEI Escaper, und die falsche Wahl hebelt die Formatierung aus (Messung vom 2026-08-28).**
     `mdv2` escapet ALLES, auch das `*`: aus deinen `*felkover*`-Markern wird `\*felkover\*`,
     also einfacher Text. Das ist richtig, wenn du die Nachricht PER PROGRAMM zusammensetzt
     (du escapest den dynamischen Teil und setzt danach selbst das `*` darum). Für eine HÄNDISCH GESCHRIEBENE
@@ -38,8 +38,8 @@ Es sind keine Geheimnisse oder personenbezogenen Daten eingebaut: Das Dashboard-
   sendet nie und markiert nie als gelesen.
 - `scripts/gate_example.py` - Referenz-Heartbeat-Gate; sein Shell-Aufruf IST
   der verpflichtende Keep-alive-Tool-Aufruf (der LLM-Turn wird nicht übersprungen, nur billig gemacht).
-- `scripts/mail_rules.example.json` - kopiere sie nach `mail_rules.json` (per gitignore ausgeschlossen) mit
-  deinen echten Absendern/Stichwörtern.
+- `scripts/mail_rules.example.json` - kopiere sie nach `mail_rules.json` (per gitignore ausgeschlossen) und
+  trag deine echten Absender/Stichwörter ein.
 - `scripts/README.md` - vollständige Nutzung und die Beschreibung des Heartbeat-Gate-Musters.
 
 ## Schnellstart
@@ -51,9 +51,9 @@ CWD eines Sub-Agenten liegt immer genau zwei Ebenen unter dem Projektverzeichnis
 erreicht `../../` das Wurzelverzeichnis von JEDEM Agenten aus, auf JEDER Maschine -- kein fest eingetragener
 absoluter Pfad nötig. (`$CLAUDE_PROJECT_DIR`, das anderswo für
 Hook-`command`-Felder genutzt wird, hilft hier NICHT: In einem normalen Bash-Aufruf eines Agenten ist es nicht
-gesetzt, gemessen leer.) (Zweimal in einer Nacht passiert, 2026-08-17: Zwei Agenten der Flotte
+gesetzt, gemessen: leer.) (Zweimal in einer Nacht passiert, 2026-08-17: Zwei Agenten der Flotte
 führten jeweils ein `find / -iname fleet.py` ab der Wurzel aus, um dieses
-Skript zu finden -- eine über 10 Minuten außer Kontrolle laufende Suche in macOS-/iCloud-Ordnern.)
+Skript zu finden -- eine Suche in macOS-/iCloud-Ordnern, die über 10 Minuten außer Kontrolle lief.)
 ```bash
 P=../../seed-skills/fleet-helper/scripts
 python3 $P/fleet.py mdv2 "Tomorrow (8:00) - report!"   # escaped MarkdownV2 (kills *bold*)
@@ -66,7 +66,7 @@ python3 $P/mail_triage.py 90                            # unread <= 90 min -> JS
 `scripts/kartya-es-ertesites.py` ist der abgesicherte Weg für einen Kartenkommentar oder eine
 Statusverschiebung (Akzent-Gate, Benachrichtigung des Kartenverantwortlichen, die Automatik-Markierung), und WO ES LÄUFT, BLEIBT
 ES DER WEG. Seine Liste ist allerdings fest eingetragen, daher wird auf einer Installation, deren Agenten
-nicht darin stehen, jeder `--author` abgelehnt. Diese drei haben keine Liste: Sie senden, was
+nicht darin stehen, jeder `--author` abgelehnt. Die drei folgenden Befehle haben keine Liste: Sie senden, was
 das Dashboard annimmt, und sie prüfen nichts von dem, was das abgesicherte Werkzeug prüft.
 ```bash
 P=../../seed-skills/fleet-helper/scripts
@@ -82,7 +82,7 @@ python3 $P/fleet.py kanban-set <id> <field> <value> <actor>     # "null" clears;
 - `kanban-set` schreibt EIN Feld pro Aufruf: title, description, status, assignee,
   priority, project, parent_id, due_date, sort_order, archived_at. Jedes andere Feld
   ergibt einen 400er, der die akzeptierten Felder nennt, und die Karte wird nicht angefasst. Es ist der einzige
-  mitgelieferte Weg zu due_date, project, parent_id und sort_order.
+  mitgelieferte Weg, due_date, project, parent_id und sort_order zu setzen.
 - Eine Verschiebung oder ein Set hier hinterlässt KEINEN Kommentar. Wo der Grund wichtig ist, schreibe
   zuerst den Kommentar.
 - Der Body wird mit `json.dumps` aus den Argumenten gebaut, daher sind Backticks und `$(...)`
@@ -96,14 +96,14 @@ lokalen Tool-Aufruf braucht, um verbunden zu bleiben. Das sichere Muster: Behalt
 billig - die erste Aktion des Heartbeats führt ein `gate.py` über die Shell aus (dieser eine
 Bash-Aufruf IST das Keep-alive), das Gate erledigt die deterministischen Prüfungen und gibt ein
 `has_signal`-Flag aus; bei `false` schreibt das Modell eine Zeile und hört auf, bei `true`
-übernimmt es nur die Beurteilung + Benachrichtigung. Null Änderungen an Scheduler/Runner. Siehe
-`scripts/README.md` für die vollständige Begründung und zwei hart erkämpfte Lektionen zur Zeitplanung
+übernimmt es nur die Beurteilung + Benachrichtigung. Scheduler und Runner bleiben unverändert. Die
+vollständige Begründung und zwei hart erkämpfte Lektionen zur Zeitplanung stehen in `scripts/README.md`
 (Cron-Kollisionen mit anderen Heartbeats vermeiden; Abwägung bei `skipIfBusy`).
 
 ## Sicherheit
-- Das Token wird beim Aufruf aus `store/.dashboard-token` gelesen; nie ausgegeben oder committet.
+- Das Token wird beim Aufruf aus `store/.dashboard-token` gelesen und nie ausgegeben oder committet.
 - Die Kanban-LESE-Helfer (due / stuck / status) sind reines Lese-SQL. Die drei
   SCHREIB-Befehle gehen mit dem Token über die Dashboard-API, wie jeder andere
-  Schreibzugriff hier; bevorzuge `scripts/kartya-es-ertesites.py`, wo dein Agent auf dessen
+  Schreibzugriff hier; bevorzuge `scripts/kartya-es-ertesites.py`, wenn dein Agent auf dessen
   Liste steht.
 - `mail_rules.json` (deine echten Absender) ist per gitignore ausgeschlossen.

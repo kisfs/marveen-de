@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Erstellt ein HANDOFF.md-Dokument zur Kontextübergabe für die Kontinuität zwischen Sessions. Verwende ihn, wenn du die Session wechselst, die Arbeit an einen anderen Agenten übergibst oder den Kontext einer komplexen Aufgabe vor dem Zurücksetzen des Kontextfensters bewahren musst. Löst aus beim Befehl "/handoff" oder beim Präfix "handoff:" in Agenten-Nachrichten.
+description: Erstellt ein HANDOFF.md-Dokument, das den Kontext an die nächste Session übergibt. Verwende ihn, wenn du die Session wechselst, die Arbeit an einen anderen Agenten übergibst oder den Kontext einer komplexen Aufgabe vor dem Zurücksetzen des Kontextfensters bewahren musst. Wird ausgelöst durch den Befehl "/handoff" oder das Präfix "handoff:" in Agenten-Nachrichten.
 ---
 
 # Handoff -- Übergabe des Session-Kontexts
@@ -30,7 +30,7 @@ Beispiele:
 
 ### 1. Kontext sammeln
 
-Sammle Daten aus diesen Quellen (überspringe alle, die leer zurückkommen):
+Sammle Daten aus diesen Quellen (überspringe jede, die nichts liefert):
 
 ```bash
 # Active kanban cards (assigned to current agent or recently touched).
@@ -73,7 +73,7 @@ Nimm außerdem aus deinem aktuellen Gesprächskontext auf:
 
 ### 2. HANDOFF.md erzeugen
 
-Gliedere mit genau diesen 5 Abschnitten:
+Gliedere sie in genau diese 5 Abschnitte:
 
 ```markdown
 # Handoff: {purpose}
@@ -138,7 +138,7 @@ Melde dem Inhaber/Aufrufer:
 - Nimm KEINE vollständigen Dateiinhalte auf -- verwende Pfade und Zeilennummern
 - Größenbudget: Ziel 4000 Zeichen, harte Grenze bei 8000. Die Übergabe bleibt in JEDER Runde im Kontext der nächsten Session
   und wird bei jedem Neustart durch den context-guard neu geschrieben, ihre Größe zahlst du also doppelt (gemessen am 2026-11-24 an einer
-  Flotte mit 7 Agenten: Übergaben von 3,4k-15,8k Bytes, 8-33 Neustarts pro Agent in 36 h). Trag den Stand weiter, nicht die Geschichte: Abgeschlossene
+  Flotte mit 7 Agenten: Übergaben von 3,4k-15,8k Bytes, 8-33 Neustarts pro Agent in 36 h). Gib den Stand weiter, nicht die Vorgeschichte: Abgeschlossene
   Arbeit kommt mit einer Zeile ins Tagesprotokoll, nicht hierher; nenne Karten-, Kommentar- und Nachrichten-IDs, statt ihren
   Inhalt zu wiederholen; liste nur die erledigten Punkte auf, die die nächste Session sonst noch einmal machen könnte.
 - Wenn der `target=`-Agent nicht läuft (tmux prüfen), warne und weiche auf den Dateimodus aus
@@ -155,4 +155,4 @@ Melde dem Inhaber/Aufrufer:
 | Kanban | Aufgabenverfolgung | Quelle: nimmt zugewiesene/aktive Karten auf |
 | Tagesprotokoll | Chronologische Aufzeichnung | Quelle: nimmt die heutigen Protokolleinträge auf |
 
-Die Übergabe LIEST aus diesen Systemen, ERSETZT sie aber nicht. Nach einer Übergabe soll die empfangende Session trotzdem den Live-Stand von Kanban/Gedächtnis prüfen -- die Übergabe beschleunigt den Start mit Kontext, sie ist nicht die maßgebliche Quelle. Aber auch das Kanban ist nicht die vollständige To-do-Liste: Jeder offene Punkt unter Next Steps in der Übergabe ist eine Aufgabe neben den Kanban-Karten, auch einer, der mit `KÁRTYA NÉLKÜL` markiert ist. In ihrer ersten Runde legt die empfangende Session für jeden solchen Punkt eine Karte an oder schreibt daneben, warum keine nötig ist.
+Die Übergabe LIEST aus diesen Systemen, ERSETZT sie aber nicht. Nach einer Übergabe soll die empfangende Session trotzdem den Live-Stand von Kanban/Gedächtnis prüfen -- die Übergabe beschleunigt den Start mit Kontext, sie ist nicht die maßgebliche Quelle. Aber auch das Kanban ist nicht die vollständige To-do-Liste: Jeder offene Punkt unter Next Steps in der Übergabe ist neben den Kanban-Karten eine eigene Aufgabe, auch wenn er mit `KÁRTYA NÉLKÜL` markiert ist. In ihrer ersten Runde legt die empfangende Session für jeden solchen Punkt eine Karte an oder schreibt daneben, warum keine nötig ist.

@@ -1,6 +1,6 @@
 ---
 name: skill-factory
-description: Macht aus jedem Workflow, jedem Gespräch oder jedem vorgeführten Ablauf eine wiederverwendbare SKILL.md. Verwende ihn, wenn der Inhaber "turn this into a skill", "make a skill from this", "save this workflow", "remember how to do this" sagt, oder nach Abschluss einer komplexen mehrstufigen Aufgabe, die wiederholbar sein soll. Löst auch aus bei `tanítsd meg magad`, `jegyezd meg ezt a folyamatot`, `csinálj ebből skill-t`.
+description: Macht aus jedem Workflow, jedem Gespräch oder jedem vorgeführten Ablauf eine wiederverwendbare SKILL.md. Verwende ihn, wenn der Inhaber "turn this into a skill", "make a skill from this", "save this workflow", "remember how to do this" sagt, oder nach Abschluss einer komplexen mehrstufigen Aufgabe, die wiederholbar sein soll. Wird auch durch `tanítsd meg magad`, `jegyezd meg ezt a folyamatot`, `csinálj ebből skill-t` ausgelöst.
 ---
 
 # Skill Factory
@@ -41,10 +41,10 @@ Kopiere nicht einfach den konkreten Einzelfall. Abstrahiere ihn:
 
 ### Schritt 3: SKILL.md schreiben
 
-**Zuerst das Wo.** Der Block unten schreibt in DEINEN EIGENEN Ordner, für einen Skill, den nur du nutzt. Führe ihn NICHT aus für einen Skill,
-der für alle Agenten gedacht ist, für eine Korrektur an einem globalen Skill, oder wenn du der Hauptagent bist (dessen Arbeitsverzeichnis ist die
-Projektwurzel, deren `.claude/skills` jeder Sub-Agent lädt): Entwirf diese außerhalb aller Skills-Ordner und schlage
-sie vor, wie es der Hinweis nach dem Block sagt.
+**Zuerst das Wo.** Der Block unten schreibt in DEINEN EIGENEN Ordner, für einen Skill, den nur du nutzt. Führe ihn NICHT aus, wenn der Skill
+für alle Agenten gedacht ist, wenn es um eine Korrektur an einem globalen Skill geht oder wenn du der Hauptagent bist (dessen Arbeitsverzeichnis ist die
+Projektwurzel, deren `.claude/skills` jeder Sub-Agent lädt): Entwirf solche Skills außerhalb aller Skills-Ordner und schlage
+sie vor, wie es der Hinweis nach dem Block beschreibt.
 
 ```bash
 SKILL_NAME="[kebab-case-name]"
@@ -82,12 +82,12 @@ Output: [what was produced]
 EOF
 ```
 
-Das schreibt den Skill in DEINEN EIGENEN Ordner (das `.claude/skills` deines Arbeitsverzeichnisses), den nur du lädst. Ein Skill
+Damit landet der Skill in DEINEM EIGENEN Ordner (dem `.claude/skills` deines Arbeitsverzeichnisses), den nur du lädst. Ein Skill
 für alle Agenten oder eine Korrektur an einem bestehenden globalen Skill (`~/.claude/skills`) wird dort nie direkt geschrieben: Schick die
 vollständige SKILL.md an `POST /api/skills/propose` (Body `{"name": ..., "skill_md": ..., "reason": ...}`, mit dem Dashboard-Token).
-Der Vorschlag wartet in Quarantäne, bis der Inhaber ihn freigibt; bei einem bestehenden Namen wird er zum Ersatz, und die Freigabe sichert die
-alte Version; bei einem Ersatz bleiben die anderen Dateien des live geschalteten Skills erhalten. Ein Vorschlag enthält nur die SKILL.md: Ein NEUER
-globaler Skill, der Skripte oder Referenzen braucht, ist die Entscheidung des Inhabers (frag ihn; er kann auf der
+Der Vorschlag wartet in Quarantäne, bis der Inhaber ihn freigibt. Trägt er einen bestehenden Namen, ersetzt er den alten Skill: Die Freigabe sichert
+die alte Version, und die übrigen Dateien des aktiven Skills bleiben erhalten. Ein Vorschlag enthält nur die SKILL.md: Über einen NEUEN
+globalen Skill, der Skripte oder Referenzen braucht, entscheidet der Inhaber (frag ihn; er kann auf der
 Seite "Skills" des Dashboards ein Archiv importieren, das ebenfalls in Quarantäne kommt). Der Hauptagent hat keinen privaten Ordner, deshalb schlägt er immer vor.
 
 ### Schritt 4: Unterstützende Dateien hinzufügen (falls nötig)
@@ -105,20 +105,20 @@ mkdir -p .claude/skills/$SKILL_NAME/references
 
 ### Schritt 5: Den Linter ausführen (Pflicht)
 
-Prüfe den neuen oder geänderten Skill gegen Anthropics "Skill authoring best practices" (https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices):
+Prüfe den neuen oder geänderten Skill anhand von Anthropics "Skill authoring best practices" (https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices):
 
 ```bash
 L=../../scripts/skill-lint.mjs; [ -f "$L" ] || L=scripts/skill-lint.mjs   # sub-agent cwd: agents/<name>/; main agent: the install root
 node "$L" .claude/skills/$SKILL_NAME
 ```
 
-Wenn er einen Befund meldet (Exit-Code ungleich null), behebe ihn und führe ihn erneut aus, bis er sauber ist. Die Regeln, die er prüft:
+Meldet er einen Befund (Exit-Code ungleich null), behebe ihn und führe den Linter erneut aus, bis er nichts mehr meldet. Er prüft diese Regeln:
 - "Keep SKILL.md body under 500 lines for optimal performance" (der Body nach dem Frontmatter).
 - "For reference files longer than 100 lines, include a table of contents at the top" (eine `references/`-Datei mit mehr als 100 Zeilen).
 - "Keep references one level deep from SKILL.md": Jede unterstützende Datei ist von der SKILL.md selbst aus verlinkt, nicht nur von einer anderen unterstützenden Datei.
 - Jeder relative Markdown-Link in der SKILL.md zeigt auf eine existierende Datei.
 
-Der Linter meldet nur; er schreibt nie etwas um. Schreib einen Skill, der aus einer externen Quelle installiert wurde, nicht wegen der Linter-Befunde um.
+Der Linter meldet nur, er ändert nie etwas. Schreib einen Skill, der aus einer externen Quelle installiert wurde, deshalb nicht um.
 
 ### Schritt 6: Skill-Index aktualisieren
 
@@ -129,14 +129,14 @@ bash scripts/skill-index.sh
 ### Schritt 7: Validieren
 
 Teste den Skill gedanklich:
-- Würde die Beschreibung bei einer realistischen Nachricht des Inhabers auslösen?
+- Würde der Skill über seine Beschreibung bei einer realistischen Nachricht des Inhabers ausgelöst?
 - Sind die Schritte klar genug, um ihnen ohne den ursprünglichen Kontext zu folgen?
 - Sind Grenzfälle in den Stolperfallen abgedeckt?
 - Ist der Body der SKILL.md unter 500 Zeilen, und besteht der Linter (Schritt 5)?
 
 ## Stolperfallen
 
-- **Überanpassung an ein Beispiel**: Speichere nicht nur genau die Schritte, die du gemacht hast. Verallgemeinere, damit es auch für ähnliche, aber andere Eingaben funktioniert.
+- **Überanpassung an ein Beispiel**: Speichere nicht nur genau die Schritte, die du gemacht hast. Verallgemeinere, damit der Skill auch bei ähnlichen, aber abweichenden Eingaben funktioniert.
 - **Zu vage Beschreibungen**: Das Feld description ist der wichtigste Auslöser. Sei konkret und nimm mehrere Formulierungen auf.
 - **Fehlende Fehlerbehandlung**: Wenn du im ursprünglichen Workflow auf Fehler gestoßen bist, dokumentiere sie in den Stolperfallen.
 - **Zu lang**: Halte die SKILL.md unter 500 Zeilen. Verschiebe umfangreiche Inhalte in das Unterverzeichnis `references/`.
