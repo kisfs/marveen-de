@@ -387,7 +387,16 @@ const DEVICE_KEY_MAX_EXPIRY_DAYS = 3650
 export function dashboardLang(read: () => unknown = () => getEffectiveSettingValue('DASHBOARD_LANG')): 'hu' | 'en' {
   let v: unknown
   try { v = read() } catch { v = null }
-  return v === 'en' ? 'en' : 'hu'
+  // German edition: the server-side texts (reset code, reset-path errors) have no German copy, so de falls back to en.
+  return v === 'en' || v === 'de' ? 'en' : 'hu'
+}
+
+/** German edition: the language the sign-in page shows (/api/auth/status lang). Unlike dashboardLang it keeps 'de',
+ *  because the page itself has a German language file. */
+export function dashboardUiLang(read: () => unknown = () => getEffectiveSettingValue('DASHBOARD_LANG')): 'hu' | 'en' | 'de' {
+  let v: unknown
+  try { v = read() } catch { v = null }
+  return v === 'en' || v === 'de' || v === 'hu' ? v : 'de'
 }
 
 function statusPayload(auth: RouteContext['auth'], req?: http.IncomingMessage) {
@@ -403,7 +412,7 @@ function statusPayload(auth: RouteContext['auth'], req?: http.IncomingMessage) {
     device,
     ...(mayHoldOwner ? { owner_session: auth?.kind === 'session' || ownerCookieSession(req) !== null } : {}),
     login_available: countDashboardUsers(false) >= 1,
-    lang: dashboardLang(),
+    lang: dashboardUiLang(),
     setup_required: countDashboardUsers(true) === 0,
     // DOCKERHTTPS1119: the public listener before the first login: the page asks for the one-time setup code.
     ...(isPublicRequest(req) ? { setup_code: auth?.kind !== 'setup' && countDashboardUsers(true) === 0 && setupCodeAvailable() } : {}),

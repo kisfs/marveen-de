@@ -70,7 +70,7 @@ new MutationObserver((valtozasok) => {
 
 // === i18n runtime ===
 // Priority: localStorage['marveen.lang'] > DASHBOARD_LANG (server default, read
-// from the public /api/auth/status on init, so the sign-in page has it too) > 'hu' (hardcoded fallback).
+// from the public /api/auth/status on init, so the sign-in page has it too) > 'de' (hardcoded fallback, German edition).
 // Rick's spec (kanban card 209696a9): t(key,params), window._i18n={hu,en},
 // window._lang; {name} interpolation; EN-fallback then key; dev-mode warning.
 ;(() => {
@@ -84,7 +84,7 @@ new MutationObserver((valtozasok) => {
   window._brandTokens = window._brandTokens || { brand: 'Marveen', bot: 'Marveen', agentId: 'marveen' }
 
   window.t = function t(key, params = {}) {
-    const lang = window._lang || 'hu'
+    const lang = window._lang || 'de'
     const str =
       window._i18n?.[lang]?.[key] ??
       window._i18n?.['en']?.[key] ??
@@ -97,13 +97,13 @@ new MutationObserver((valtozasok) => {
   }
 
   function applyLang(lang) {
-    window._lang = VALID.has(lang) ? lang : 'hu'
+    window._lang = VALID.has(lang) ? lang : 'de'
     // DOCKERUX1118 (Geri 33345): the page's own language follows the shown one (it stayed "hu" on an English page).
     document.documentElement.lang = window._lang
   }
 
   // Initialise from localStorage; server default fetched async below.
-  applyLang(localStorage.getItem(LS_KEY) || 'hu')
+  applyLang(localStorage.getItem(LS_KEY) || 'de')
 
   // Fetch server default (DASHBOARD_LANG) and apply only if localStorage not
   // set. Deferred to a MICROTASK: this IIFE evaluates before the fetch-wrapper
@@ -670,7 +670,7 @@ function mainAgentId() {
   function showStandaloneTokenPrompt(tokenKey) {
     if (document.getElementById('mv-token-overlay')) return
     // Lang files are not yet loaded here; use a local inline lookup so EN mode works.
-    const _lang = localStorage.getItem('marveen.lang') || 'hu'
+    const _lang = localStorage.getItem('marveen.lang') || 'de'
     const _pwa = {
       hu: {
         title: 'Hozzáférés szükséges',
@@ -685,7 +685,7 @@ function mainAgentId() {
         empty_token: 'Empty token.'
       }
     }
-    const _p = _pwa[_lang] || _pwa.hu
+    const _p = _pwa[_lang] || _pwa.en
     const overlay = document.createElement('div')
     overlay.id = 'mv-token-overlay'
     overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#1a1917;color:#faf9f5;' +
@@ -770,13 +770,13 @@ themeToggle.addEventListener('click', () => {
   const btn = document.getElementById('langToggle')
   if (!btn) return
   function syncLangBtn() {
-    btn.textContent = (window._lang || 'hu').toUpperCase()
+    btn.textContent = (window._lang || 'de').toUpperCase()
   }
   syncLangBtn()
   btn.addEventListener('click', () => {
-    // Cycle hu -> en -> de -> hu.
-    const order = ['hu', 'en', 'de']
-    const next = order[(order.indexOf(window._lang || 'hu') + 1) % order.length]
+    // Cycle de -> en -> hu -> de (German edition: from German the first click goes to English).
+    const order = ['de', 'en', 'hu']
+    const next = order[(order.indexOf(window._lang || 'de') + 1) % order.length]
     window.setLang(next)
     syncLangBtn()
   })
@@ -23529,7 +23529,7 @@ function notesLocalToday() {
 
 function notesFmtTs(unix) {
   if (!unix) return ''
-  const locale = (window._lang || 'hu') === 'en' ? 'en-GB' : 'hu-HU'
+  const locale = ({ en: 'en-GB', de: 'de-DE', hu: 'hu-HU' })[window._lang || 'de'] || 'de-DE'
   return new Date(unix * 1000).toLocaleString(locale, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 

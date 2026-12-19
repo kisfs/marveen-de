@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 import type http from 'node:http'
 import { Readable } from 'node:stream'
 import { initDatabase, getDb, getDashboardUser } from '../db.js'
-import { tryHandleAuth, dashboardLang } from '../web/routes/auth.js'
+import { tryHandleAuth, dashboardLang, dashboardUiLang } from '../web/routes/auth.js'
 import { requiresAuth, parseCookies, SESSION_COOKIE_NAME } from '../web/auth-gate.js'
 import { resolveSession, _clearSessionCacheForTest } from '../web/auth-sessions.js'
 import { _resetThrottleForTest } from '../web/login-throttle.js'
@@ -130,15 +130,24 @@ describe('GET /api/auth/status', () => {
   // HOSTINGERI18N1122: the sign-in page reads its language here, before any login (/api/settings is 401 then).
   it('carries the dashboard language to an unauthenticated caller', async () => {
     const { json } = await call('GET', '/api/auth/status', { auth: undefined })
-    expect(['hu', 'en']).toContain(json().lang)
+    expect(['hu', 'en', 'de']).toContain(json().lang)
   })
 
-  it('dashboardLang: en only for en, hu for anything else or a failing read', () => {
+  it('dashboardLang: en for en and de (no German server text), hu for anything else or a failing read', () => {
     expect(dashboardLang(() => 'en')).toBe('en')
     expect(dashboardLang(() => 'hu')).toBe('hu')
-    expect(dashboardLang(() => 'de')).toBe('hu')
+    expect(dashboardLang(() => 'de')).toBe('en')
     expect(dashboardLang(() => undefined)).toBe('hu')
     expect(dashboardLang(() => { throw new Error('store unreadable') })).toBe('hu')
+  })
+
+  it('dashboardUiLang (German edition): keeps hu, en and de, anything else or a failing read is de', () => {
+    expect(dashboardUiLang(() => 'de')).toBe('de')
+    expect(dashboardUiLang(() => 'en')).toBe('en')
+    expect(dashboardUiLang(() => 'hu')).toBe('hu')
+    expect(dashboardUiLang(() => undefined)).toBe('de')
+    expect(dashboardUiLang(() => 'fr')).toBe('de')
+    expect(dashboardUiLang(() => { throw new Error('store unreadable') })).toBe('de')
   })
 })
 

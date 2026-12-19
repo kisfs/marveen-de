@@ -816,9 +816,9 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     key: 'DASHBOARD_LANG',
     type: 'string',
-    default: 'hu',
-    valueSet: ['hu', 'en'],
-    description: 'A dashboard alapértelmezett megjelenítési nyelve (hu = magyar, en = angol). A böngészőben mentett preferencia (localStorage) felülírja.',
+    default: 'de',
+    valueSet: ['hu', 'en', 'de'],
+    description: 'A dashboard alapértelmezett megjelenítési nyelve (hu = magyar, en = angol, de = német; a német kiadásban a német az alapértelmezés). A böngészőben mentett preferencia (localStorage) felülírja.',
     module: 'system',
     secret: false,
     requiresRestart: false,

@@ -412,6 +412,7 @@ describe('Notes page: the open-promises list', () => {
     delete p.window._lang
     expect(p.formatDue(1)).toBe('<due:1000>')
     expect(p.dateCalls.slice(1).map(c => c.locale)).toEqual(['hu-HU', 'hu-HU'])
+    p.window._lang = 'hu' // German edition: the default is de; the rest checks the Hungarian labels
     // in the browser's own timezone (no timeZone is ever passed), and from seconds only: no date text is parsed
     expect(JSON.stringify(p.dateCalls)).not.toContain('timeZone')
     expect(BLOCK).not.toMatch(/timeZone|Date\.parse|new Date\(\s*["'`]|toLocaleDateString|toISOString|getTimezoneOffset/)

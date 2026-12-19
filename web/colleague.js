@@ -13,7 +13,7 @@
   let openCard = null
 
   // --- i18n: the dashboard's language files (window._i18n), the dashboard's lookup rule ---
-  let lang = 'hu'
+  let lang = 'de'
   try { const v = localStorage.getItem('marveen.lang'); if (v === 'en' || v === 'hu' || v === 'de') lang = v } catch { /* storage blocked */ }
   document.documentElement.lang = lang
   function t(key, params) {
