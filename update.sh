@@ -332,7 +332,7 @@ if [ -z "$UPDATE_HOPPED_FROM" ]; then
 fi
 
 echo ""
-if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
   echo -e "${BOLD}Marveen update...${NC} [$(date -u +%Y-%m-%dT%H:%M:%SZ)]"
 else
   echo -e "${BOLD}Marveen frissítés...${NC} [$(date -u +%Y-%m-%dT%H:%M:%SZ)]"
@@ -359,7 +359,7 @@ fi
 # this is defense-in-depth for manual invocations.
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
 if [ "$CURRENT_BRANCH" = "HEAD" ] || [ -z "$CURRENT_BRANCH" ]; then
-  if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+  if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
     echo -e "${RED}ERROR:${NC} The repo is in detached-HEAD state."
   else
     echo -e "${RED}HIBA:${NC} A repo detached-HEAD állapotban van."
@@ -395,7 +395,7 @@ if [ "$CURRENT_BRANCH" = "HEAD" ] || [ -z "$CURRENT_BRANCH" ]; then
   # there is nothing for either form to switch TO, which is why the fetch
   # steps still come first here.
   if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = "true" ] || [ -f .git/shallow ]; then
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       echo "       This is a SHALLOW clone with no branch refs, so no switch to main can work here yet."
       echo "       Fetch the release branch first, then switch to it:"
     else
@@ -410,7 +410,7 @@ if [ "$CURRENT_BRANCH" = "HEAD" ] || [ -z "$CURRENT_BRANCH" ]; then
     # MAGYARUL ment, mikozben a folotte allo HIBA/ERROR fejlec helyesen valtott.
     # A #1438-ban szandekosan maradt igy, mert a kartya a regresszio-merest a
     # valtozatlan HU alakra kotte ki; a HU szoveg itt BAJTRA ugyanaz maradt.
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       echo "       Switch to a release branch, then you can start the update again, e.g.:"
     else
       echo "       Allj at egy release branchre, majd indithatod ujra a frissitest, pl.:"
@@ -423,7 +423,7 @@ fi
 # ref to fast-forward to (e.g. a local-only feature branch). Fail early with
 # a clear message instead of letting set -e abort mid-run.
 if ! git ls-remote --exit-code --heads origin "$CURRENT_BRANCH" >/dev/null 2>&1; then
-  if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+  if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
     echo -e "${RED}ERROR:${NC} Branch '${CURRENT_BRANCH}' does not exist on origin."
   else
     echo -e "${RED}HIBA:${NC} A '${CURRENT_BRANCH}' branch nem létezik az origin-on."
@@ -432,7 +432,7 @@ if ! git ls-remote --exit-code --heads origin "$CURRENT_BRANCH" >/dev/null 2>&1;
   # nyelvfuggo volt, az alatta allo ket sor nem. Ugyanabban a kepernyoben all,
   # mint a Guard 1 uzenete, ezert a ketto EGYUTT valt nyelvet -- egy felig javitott
   # kepernyo rosszabb, mint egy egyseges magyar.
-  if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+  if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
     echo "       You can only update from a branch that also exists on origin (a tracked branch)."
     echo "       Switch to a release branch, e.g.:"
   else
@@ -488,7 +488,7 @@ if [ -n "$DIRTY" ]; then
     # upstream commit adding a tracked file at the same path, stops the pull
     # loudly below, with the local file untouched.
     if ! git stash push -m "marveen-update-auto-stash $(date +%Y%m%d-%H%M%S)"; then
-      if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+      if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
         echo -e "${RED}ERROR:${NC} Auto-stash failed. Check: git status"
       else
         echo -e "${RED}HIBA:${NC} Auto-stash sikertelen. Nézd meg: git status"
@@ -497,7 +497,7 @@ if [ -n "$DIRTY" ]; then
     fi
     STASHED_AUTO=1
   else
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       echo -e "${RED}ERROR:${NC} The working tree has uncommitted changes."
     else
       echo -e "${RED}HIBA:${NC} A working tree módosult állapotban van."
@@ -594,7 +594,7 @@ pop_auto_stash() {
     add_update_warn "A git nem tudta az osszes helyi valtozast visszatenni (pl. egy fajl mar ott volt)."
   fi
   add_update_warn "Visszakerult: ${STASH_RESTORED:-semmi}. NEM kerult vissza, csak a stash-ben van: ${STASH_NOT_RESTORED:-semmi}. A stash megmaradt (git stash list, \"marveen-update-auto-stash\"); megnezni: git diff HEAD 'stash@{0}' -- <fajl>."
-  if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+  if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
     echo -e "${RED}WARNING:${NC} Auto-stash pop failed; the stash remains in 'git stash list'."
     [ -n "$STASH_CONFLICT_PATHS" ] && echo -e "          Conflicted paths were put back to the upstream version: ${STASH_CONFLICT_PATHS}"
   else
@@ -640,7 +640,7 @@ untracked_src_ts_note() {
   n="$(printf '%s\n' "$list" | grep -c .)"
   shown="$(printf '%s\n' "$list" | head -n 5 | paste -sd, - | sed 's/,/, /g')"
   [ "$n" -gt 5 ] && shown="${shown}, ..."
-  if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+  if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
     printf ' %s untracked .ts/.tsx file(s) under src/ are compiled by the build but are not part of the update: %s. If the build failed on one of them, move them out of the Marveen folder, run the update again, then put them back.' "$n" "$shown"
   else
     printf ' A src/ alatt %s nem követett .ts/.tsx fájl van, amelyet a build lefordít, de a frissítés nem hoz: %s. Ha a build ezek egyikén bukott el, tedd át őket a Marveen mappáján kívülre, futtasd újra a frissítést, utána tedd vissza őket.' "$n" "$shown"
@@ -696,7 +696,7 @@ settings_json_gate() {
 npm_ci_failed() {
   local rc="$1"
   if [ "$rc" -eq 137 ]; then
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       echo -e "${RED}ERROR:${NC} npm ci was killed (exit 137, SIGKILL) -- most likely the machine ran out of memory."
       echo -e "  Check with: dmesg | grep -i 'killed process'  (the lockfile is not the cause)"
     else
@@ -704,7 +704,7 @@ npm_ci_failed() {
       echo -e "  Ellenőrzés: dmesg | grep -i 'killed process'  (nem a package-lock.json a hiba)"
     fi
   else
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       echo -e "${RED}ERROR:${NC} npm ci failed (exit code ${rc}). Details: npm ci"
     else
       echo -e "${RED}HIBA:${NC} az npm ci sikertelen (kilépési kód: ${rc}). Részletek: npm ci"
@@ -853,7 +853,7 @@ if [ "${AHEAD:-0}" -gt 0 ] && [ "${BEHIND:-0}" -gt 0 ]; then
     case "$REBASE_RC" in 0) REBASE_OUTCOME=rebased ;; 3) REBASE_OUTCOME=conflict ;; *) REBASE_OUTCOME=refused ;; esac
     case "$REBASE_RC" in
       0)
-        if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+        if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
           echo -e "  ${GREEN}✓${NC} Rebase done: ${AHEAD} local commit(s) replayed onto the new upstream, with the owner's approval."
           RESULT_MSG="${AHEAD} local commit(s) replayed onto origin/${CURRENT_BRANCH} with the owner's approval. Recovery ref: ${REBASE_BACKUP}."
         else
@@ -867,7 +867,7 @@ if [ "${AHEAD:-0}" -gt 0 ] && [ "${BEHIND:-0}" -gt 0 ]; then
         # (the result file is JSON-escaped, the dashboard shows it with textContent). notify.sh is not plain text: Telegram
         # parses HTML (a '<' in the subject fails the send, lost behind || true) and Slack mrkdwn turns <url|text> into a
         # link, so the alert gets & < > escaped once (Dani 74994 N5); the result file keeps the raw text.
-        if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+        if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
           RESULT_MSG="The update did not run, nothing changed. Your local change ${REBASE_COMMIT} \"${REBASE_SUBJECT}\" conflicts with the new version in: ${REBASE_FILES}. To do: adapt that local change to the new version by hand (a developer or support), then ask for the update again. Recovery ref: ${REBASE_BACKUP}."
           echo -e "${RED}ERROR:${NC} rebase conflict in ${REBASE_FILES} (local change ${REBASE_COMMIT}); nothing changed."
         else
@@ -881,12 +881,12 @@ if [ "${AHEAD:-0}" -gt 0 ] && [ "${BEHIND:-0}" -gt 0 ]; then
         ;;
       *)
         if [ "$REBASE_WHY" = "local-dependency-without-lock" ]; then
-          if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+          if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
             RESULT_MSG="The update did not run and the approval was not used: a local change edits package.json without package-lock.json, so installing the dependencies would fail on any version. That change needs fixing first (npm install, then commit both files)."
           else
             RESULT_MSG="A frissítés nem futott le, és a jóváhagyás nem fogyott el: egy helyi módosítás a package.json-t a package-lock.json nélkül írja át, ezért a függőségek telepítése bármelyik verzión elbukna. Előbb ezt kell rendbe tenni (npm install, majd mindkét fájl commit)."
           fi
-        elif [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+        elif [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
           RESULT_MSG="The update did not run, nothing changed: replaying the ${AHEAD} local change(s) needs the owner's approval for exactly this update (${REBASE_WHY:-unknown}). Ask for it on the dashboard's update dialog or through your agent."
         else
           RESULT_MSG="A frissítés nem futott le, semmi nem változott: a(z) ${AHEAD} helyi módosítás átrakásához a tulajdonos jóváhagyása kell, pontosan erre a frissítésre (${REBASE_WHY:-unknown}). A dashboard frissítés-ablakában vagy az ügynököd útján kérhető."
@@ -922,7 +922,7 @@ if ! retry 3 3 git pull --ff-only origin "$CURRENT_BRANCH"; then
       | head -n 20 | paste -sd, - | sed 's/,/, /g')"
   fi
   if [ -n "$PULL_BLOCKERS" ]; then
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       RESULT_MSG="git pull --ff-only failed: the update adds tracked files where local untracked files already are (${PULL_BLOCKERS}). Nothing was overwritten. Move or rename those files, then run the update again."
     else
       RESULT_MSG="git pull --ff-only sikertelen: a frissites kovetett fajlt hoz oda, ahol helyben egy nem kovetett fajl all (${PULL_BLOCKERS}). Semmi nem irodott felul. Mozgasd el vagy nevezd at ezeket, majd inditsd ujra a frissitest."
@@ -1728,7 +1728,7 @@ if [ "$OLD_VERSION" = "$NEW_VERSION" ]; then
       echo -e "  ${ORANGE}↻${NC} Mar a legfrissebb verzion ($NEW_VERSION), de a dist elavult (built=${BUILT_COMMIT:-none}) -> ongyogyito ujraforditas + restart"
     fi
   elif [ "$RESEED_FLEET" != "1" ] && [ "$REGEN_CLAUDEMD" != "1" ]; then
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       echo -e "  ${GREEN}✓${NC} Already on the latest version ($NEW_VERSION)"
     else
       echo -e "  ${GREEN}✓${NC} Már a legfrissebb verzión vagy ($NEW_VERSION)"
@@ -1753,7 +1753,7 @@ if [ "$OLD_VERSION" = "$NEW_VERSION" ]; then
     # run even when the code is already current. dist is verified fresh (marker
     # == HEAD), so skip the dep-install + build below and jump to the
     # seed/identity refresh.
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       echo -e "  ${GREEN}✓${NC} Already on the latest version ($NEW_VERSION), continuing due to fleet-reseed/regen flag"
     else
       echo -e "  ${GREEN}✓${NC} Már a legfrissebb verzión ($NEW_VERSION), folytatás a kért fleet-reseed/regen miatt"
@@ -1792,7 +1792,7 @@ if git diff "$OLD_VERSION" "$NEW_VERSION" --name-only | grep -qE "^package(-lock
   # whether to roll back.
   echo -e "  Biztonsagi ellenorzes..."
   if ! npm audit --audit-level=high --omit=dev --silent; then
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       echo -e "  WARNING: npm audit reported high-severity item(s)."
     else
       echo -e "  FIGYELEM: npm audit magas-súlyosságú tételt jelzett."
@@ -1836,7 +1836,7 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
       [ -d "$INSTALL_DIR/dist" ] && echo "$OLD_VERSION_FULL" > "$BUILT_COMMIT_FILE"
     fi
     RESULT_STATUS="rolled-back"
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       RESULT_MSG="The build failed; the system rolled back to the previous working version (${OLD_VERSION}). The update did not go out.${UNTRACKED_NOTE}"
     else
       RESULT_MSG="A build elbukott; a rendszer visszaallt a korabbi mukodo verziora (${OLD_VERSION}). A frissites nem ment ki.${UNTRACKED_NOTE}"
@@ -2136,7 +2136,7 @@ if [ -d "$MARKETPLACE_PLUGIN_DIR" ]; then
       if grep -q 'SLACK_SMOKE_TEST_ALLOWED=true' "$AGENT_ENV" 2>/dev/null; then
         echo -e "  Slack smoke-test futtatasa ($SLACK_AGENT)..."
         if ! bash "$INSTALL_DIR/scripts/smoke-test-slack-channel.sh" "$SLACK_AGENT"; then
-          if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+          if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
             echo -e "${RED}WARNING:${NC} Slack smoke-test FAILED. Check the plugin integration."
           else
             echo -e "${RED}FIGYELEM:${NC} Slack smoke-test SIKERTELEN. Ellenőrizd a plugin integrációt."
@@ -2185,7 +2185,7 @@ if [ "$STASHED_AUTO" = "1" ]; then
     if [ "${SKIP_BUILD:-0}" != "1" ]; then
       echo -e "  Ujraforditas a visszaallitott helyi valtozasokkal..."
       if ! retry 2 3 npm run build --silent; then
-        if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+        if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
           echo -e "${RED}WARNING:${NC} Rebuild after stash-restore failed; dist/ may not reflect local changes."
         else
           echo -e "${RED}FIGYELEM:${NC} Az ujraforditas a stash-visszaallitas utan sikertelen; a dist/ lehet hogy nem tartalmazza a helyi valtozasokat."
@@ -2549,7 +2549,7 @@ _env_check_cli="$INSTALL_DIR/dist/settings-env-check-cli.js"
 if [ -f "$_env_check_cli" ] && command -v node >/dev/null 2>&1; then
   _ignored_env_keys="$(node "$_env_check_cli" 2>/dev/null || true)"
   for _ik in $_ignored_env_keys; do
-    if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+    if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
       echo -e "  ${ORANGE:-}⚠${NC:-} The .env line for ${_ik} is IGNORED: it would loosen a security control. Set it on the Settings page instead."
     else
       echo -e "  ${ORANGE:-}⚠${NC:-} A .env ${_ik} sora NEM hat: egy biztonsági kapcsolót lazítana. A Beállítások oldalon állítható."
@@ -2558,7 +2558,7 @@ if [ -f "$_env_check_cli" ] && command -v node >/dev/null 2>&1; then
 fi
 
 echo ""
-if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
+if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
   echo -e "${GREEN}✓ Update applied (${OLD_VERSION} -> ${NEW_VERSION}); restarting and health-checking...${NC}"
 else
   echo -e "${GREEN}✓ Frissites alkalmazva (${OLD_VERSION} -> ${NEW_VERSION}); ujrainditas es health-check folyamatban...${NC}"

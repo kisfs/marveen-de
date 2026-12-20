@@ -9,15 +9,25 @@ import { PROJECT_ROOT } from '../config.js'
 
 export type AgentTextLang = 'hu' | 'en'
 
-/** The key as set, or null when it is not set (or not exactly en/hu). Federation falls back to DASHBOARD_LANG on null. */
+/**
+ * LANGFALLBACKEN1209: a language value as the text tables can serve it. Hungarian ONLY for an explicit hu; any other
+ * language code (two lowercase letters, e.g. de) is English, because there is no table in that language yet and a
+ * reader of another language does not understand Hungarian. Anything that is not a language code ('', 'EN', 'english')
+ * is not a setting at all (null), as before, so an install from before the key keeps its Hungarian byte for byte.
+ */
+export function textLangOf(v: unknown): AgentTextLang | null {
+  if (v === 'hu' || v === 'en') return v
+  return typeof v === 'string' && /^[a-z]{2}$/.test(v) ? 'en' : null
+}
+
+/** The key as served, or null when it is not set (or not a language code). Federation falls back to DASHBOARD_LANG on null. */
 export function agentTextLangSetting(read: (keys: string[]) => Record<string, string> = readEnvFile): AgentTextLang | null {
-  const v = read(['AGENT_TEXT_LANG']).AGENT_TEXT_LANG
-  return v === 'en' || v === 'hu' ? v : null
+  return textLangOf(read(['AGENT_TEXT_LANG']).AGENT_TEXT_LANG)
 }
 
 /**
  * APPROVALTAGEN1108 (Samu 73344, EGM review B1): the language of the owner's approval messages AND of the words that
- * decide an approval. The EXPLICIT key only: en when AGENT_TEXT_LANG=en, hu otherwise. Not agentTextLang()'s fallback
+ * decide an approval. The EXPLICIT key only: hu when AGENT_TEXT_LANG=hu or unset, en for en or another language code. Not agentTextLang()'s fallback
  * (an English heading in the main CLAUDE.md), because that file is the main agent's own, and an edit to it must not
  * widen the words that decide the owner's consent.
  */
@@ -56,7 +66,7 @@ export function agentFacingLang(dashboardLang: () => unknown, read: (keys: strin
   const set = agentTextLangSetting(read)
   if (set) return set
   try {
-    return dashboardLang() === 'en' ? 'en' : 'hu'
+    return textLangOf(dashboardLang()) ?? 'hu'
   } catch {
     return 'hu'
   }

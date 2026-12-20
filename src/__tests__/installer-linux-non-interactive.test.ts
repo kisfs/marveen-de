@@ -53,8 +53,10 @@ const AUTH_FN = between(SCRIPT, 'service_auth_present() {', '\n}\n')
 
 type Env = Record<string, string>
 // Run a script; stdin is a sentinel line, so a prompt that reads stdin would show STDIN-WAS-READ in a variable.
+// LANGDEDEFAULT1219: the German edition defaults to de; the Hungarian messages below are pinned with MARVEEN_LANG=hu
+// (an empty MARVEEN_LANG in env means: not set).
 const bash = (script: string, env: Env = {}, input = 'STDIN-WAS-READ\nSTDIN-WAS-READ\nSTDIN-WAS-READ\n') =>
-  spawnSync('bash', ['-c', script], { encoding: 'utf8', input, env: { PATH: process.env.PATH ?? '', ...env } })
+  spawnSync('bash', ['-c', script], { encoding: 'utf8', input, env: { PATH: process.env.PATH ?? '', MARVEEN_LANG: 'hu', ...env } })
 
 // A checkout with the pre-placed token (the official auth path of the mode).
 const checkout = (withToken = true, withPkg = true) => {
@@ -332,10 +334,10 @@ describe('install.sh: --non-interactive skips the language question', () => {
   const WRAPPER = readFileSync(join(ROOT, 'install.sh'), 'utf8')
   const LANG_BLOCK = between(WRAPPER, '# INSTNONINTER1118', '\nexport MARVEEN_LANG\n')
   const run = (args: string, env: Env = {}) => bash([`set -- ${args}`, LANG_BLOCK, 'echo "LANG=$MARVEEN_LANG"'].join('\n'), env, '2\n')
-  it('the flag: no question, MARVEEN_LANG or hu; without it the question is asked as before', () => {
-    expect(run('--non-interactive').stdout.trim()).toBe('LANG=hu')
+  it('the flag: no question, MARVEEN_LANG or de (German edition); without it the question is asked as before', () => {
+    expect(run('--non-interactive', { MARVEEN_LANG: '' }).stdout.trim()).toBe('LANG=de')
     expect(run('--non-interactive', { MARVEEN_LANG: 'en' }).stdout.trim()).toBe('LANG=en')
-    expect(run('').stdout).toContain('LANG=en') // "2" typed on stdin
+    expect(run('', { MARVEEN_LANG: '' }).stdout).toContain('LANG=en') // "2" typed on stdin
   })
 })
 

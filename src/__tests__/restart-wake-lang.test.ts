@@ -71,6 +71,8 @@ describe('the language of the wake texts', () => {
     expect(all()).toEqual(all('en'))
     settings.agentTextLang = undefined
     settings.dashboardLang = 'de'
+    expect(wakeTextLang()).toBe('en') // LANGFALLBACKEN1209: another language code is English, not Hungarian
+    settings.dashboardLang = 'xyz'
     expect(wakeTextLang()).toBe('hu')
   })
 

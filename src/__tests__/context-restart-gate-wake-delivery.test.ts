@@ -8,6 +8,12 @@
 // (checkAgent -> deliverPendingWake) and the text that is actually SENT is
 // checked per agent.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+// LANGDEDEFAULT1219: the German edition defaults DASHBOARD_LANG to de, and agent-facing texts read a de install as en
+// (LANGFALLBACKEN1209). The Hungarian texts below are pinned with an explicit hu.
+vi.mock('../settings-store.js', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../settings-store.js')>()
+  return { ...orig, getEffectiveSettingValue: (key: string) => (key === 'DASHBOARD_LANG' ? 'hu' : orig.getEffectiveSettingValue(key)) }
+})
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -1,4 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+// LANGDEDEFAULT1219: the German edition defaults DASHBOARD_LANG to de, and agent-facing texts read a de install as en
+// (LANGFALLBACKEN1209). The Hungarian texts below are pinned with an explicit hu.
+vi.mock('../settings-store.js', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../settings-store.js')>()
+  return { ...orig, getEffectiveSettingValue: (key: string) => (key === 'DASHBOARD_LANG' ? 'hu' : orig.getEffectiveSettingValue(key)) }
+})
 
 // GUARDHITELES903: the sender half of the authenticated system-directive
 // channel. These tests pin the security-relevant invariants:

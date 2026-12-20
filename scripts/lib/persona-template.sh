@@ -34,7 +34,8 @@ _atl_read() {
     fi
     v="$val"
   done < "$1/.env"
-  case "$v" in en|hu) printf '%s' "$v" ;; esac
+  # LANGFALLBACKEN1209: hu only for hu; another language code (de, ...) is en, as src/web/agent-text-lang.ts textLangOf.
+  case "$v" in en|hu) printf '%s' "$v" ;; [a-z][a-z]) printf 'en' ;; esac
 }
 
 # An install rendered English BEFORE the key existed (from develop, after #2596): its CLAUDE.md carries the English
@@ -68,7 +69,13 @@ agent_text_lang_decide() {
   fi
   lang="${MARVEEN_LANG:-}"
   [ -n "$lang" ] || lang="$(head -1 "$dir/.lang" 2>/dev/null | tr -d '[:space:]')"
-  if [ "$lang" = en ] && [ -f "$dir/templates/en/CLAUDE.md.template" ]; then lang=en; else lang=hu; fi
+  # LANGFALLBACKEN1209: English for en AND for any other language code (de, ...): there is no template in that language,
+  # and its reader does not understand Hungarian. Hungarian for hu, nothing set, or a value that is not a language code.
+  case "$lang" in
+    hu) lang=hu ;;
+    [a-z][a-z]) if [ -f "$dir/templates/en/CLAUDE.md.template" ]; then lang=en; else lang=hu; fi ;;
+    *) lang=hu ;;
+  esac
   if [ -f "$dir/.env" ]; then
     # A last line without a newline would swallow the key.
     [ -s "$dir/.env" ] && [ -n "$(tail -c1 "$dir/.env")" ] && printf '\n' >> "$dir/.env"

@@ -55,7 +55,8 @@ NODE_VER=$5
 . "$d/pre.sh"
 echo "REACHED-PACKAGE-STEP"
 EOF
-  OUT="$(PATH="$d/bin" /bin/bash "$d/run.sh" 2>&1)"; RC=$?
+  # LANGDEDEFAULT1219: the German edition defaults to de; the Hungarian texts below are asserted with hu set.
+  OUT="$(MARVEEN_LANG=hu PATH="$d/bin" /bin/bash "$d/run.sh" 2>&1)"; RC=$?
 }
 
 echo "1. non-admin (no group, no passwordless sudo), packages missing -> stop before the package step"
@@ -199,8 +200,8 @@ a="${SRC%%# Repo bootstrap*}"
 assert_contains "the admin exit sits before the repo bootstrap" "$a" 'if [ "$ADMIN_PREREQ" = 1 ]; then'
 assert_contains "and it exits 0" "$(awk '/--admin-prereq stops here/{on=1} on{print} /^# Repo bootstrap/{exit}' "$REPO/install-linux.sh")" "exit 0"
 
-echo "9. every new text key resolves in both languages"
-for lang in hu en; do
+echo "9. every new text key resolves in every language"
+for lang in hu en de; do
   OUT="$(MARVEEN_LANG=$lang /bin/bash -c ". '$REPO/install-lang.sh'; for k in adminprereq_need_root nonadmin_head nonadmin_pkgs nonadmin_node nonadmin_node_missing nonadmin_gate_ok nonadmin_gate_missing nonadmin_gate_unknown nonadmin_cmd_lead nonadmin_sudo_hint adminprereq_done_head adminprereq_pkgs_installed adminprereq_pkgs_present adminprereq_gate_ok adminprereq_gate_manual adminprereq_next_lead nonadmin_linger nonadmin_skips adminprereq_next_same adminprereq_user_needs_flag adminprereq_user_unknown adminprereq_linger_ok adminprereq_linger_na adminprereq_linger_fail adminprereq_linger_nouser; do _t linux.\$k; done")"
   assert_not_contains "$lang: no raw key" "$OUT" "linux."
 done

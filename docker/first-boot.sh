@@ -59,6 +59,10 @@ if [ -n "${MARVEEN_DOMAIN:-}" ]; then
 fi
 chmod 0600 .env
 
+# LANGFALLBACKEN1209: the install speaks hu or en. Another language code (MARVEEN_LANG=de, ...) gets English, never
+# Hungarian: there is no table in that language yet, and its reader does not understand Hungarian. Normalised HERE,
+# where .lang is written, so every reader of .lang (start/stop/update/doctor/channels, the hooks) keeps seeing hu|en.
+case "${MARVEEN_LANG:-}" in hu|en|'') ;; [a-z][a-z]) MARVEEN_LANG=en ;; esac
 [ -f .lang ] || printf '%s\n' "${MARVEEN_LANG:-en}" > .lang
 # HOSTINGERROUTER1122: the platform marker, written once and only when the compose file sets it (hostinger-compose.yml).
 # The dashboard reads store/.platform to offer the Hostinger AI Router; it is never the default.

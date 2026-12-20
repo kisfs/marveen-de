@@ -40,7 +40,8 @@ post_memory() {
   return 0
 }
 
-MARVEEN_LANG="$(cat "${INSTALL_DIR}/.lang" 2>/dev/null || echo hu)"
+# LANGFALLBACKEN1209: run from the installer, its language (de too) wins; on its own, the install's .lang.
+MARVEEN_LANG="${MARVEEN_LANG:-$(cat "${INSTALL_DIR}/.lang" 2>/dev/null || echo hu)}"
 # shellcheck source=../install-lang.sh
 source "${INSTALL_DIR}/install-lang.sh"
 

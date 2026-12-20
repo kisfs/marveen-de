@@ -590,7 +590,7 @@ REACT_FALLBACK = "reactions do not reach the agent"
 # TGPAIRTEXT1108 (the owner's ask, Samu 73716): the plugin tells a pairing user "run in Claude Code: /telegram:access
 # pair <code>", and its /start says the same, but on a Marveen install the code is approved in the dashboard. Two
 # insert-only lines answer first and return, so the plugin's own lines stay byte-exact under them (stripping ours gives
-# the original back) and never run. The text is the install's AGENT_TEXT_LANG (en | hu; anything else, or none: hu),
+# the original back) and never run. The text is the install's AGENT_TEXT_LANG (en | hu; another language code: en; anything else, or none: hu),
 # and it says nothing the chat did not have before: no name, no URL, no agent list. A language change rebuilds the
 # lines (strip, then insert again).
 PAIRTEXT_MARKER = "// MARVEEN-PATCH(pairtext): the pairing text names the Marveen dashboard"
@@ -1113,14 +1113,16 @@ def max_age_setting(install_dir):
 
 
 def lang_setting(install_dir):
-    """AGENT_TEXT_LANG from the install's .env, as src/web/agent-text-lang.ts reads it: en or hu. Unset, unreadable or
-    anything else: hu (Samu 73716)."""
+    """AGENT_TEXT_LANG from the install's .env, as src/web/agent-text-lang.ts reads it: en or hu. Another language code
+    (de, ...) is en (LANGFALLBACKEN1209). Unset, unreadable or not a language code: hu (Samu 73716)."""
     try:
         with open(os.path.join(install_dir, ".env"), encoding="utf-8", errors="replace", newline="") as f:
             value = str(parse_env_content(f.read()).get("AGENT_TEXT_LANG", "")).strip().lower()
     except Exception:
         return "hu"
-    return value if value in ("en", "hu") else "hu"
+    if value in ("en", "hu"):
+        return value
+    return "en" if len(value) == 2 and value.isascii() and value.isalpha() and value.islower() else "hu"
 
 
 def main(argv):

@@ -133,10 +133,11 @@ describe('GET /api/auth/status', () => {
     expect(['hu', 'en', 'de']).toContain(json().lang)
   })
 
-  it('dashboardLang: en for en and de (no German server text), hu for anything else or a failing read', () => {
+  it('dashboardLang: hu only for hu, nothing set or a failing read; en for en and another language code (LANGFALLBACKEN1209)', () => {
     expect(dashboardLang(() => 'en')).toBe('en')
     expect(dashboardLang(() => 'hu')).toBe('hu')
     expect(dashboardLang(() => 'de')).toBe('en')
+    expect(dashboardLang(() => 'EN')).toBe('hu')
     expect(dashboardLang(() => undefined)).toBe('hu')
     expect(dashboardLang(() => { throw new Error('store unreadable') })).toBe('hu')
   })

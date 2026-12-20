@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentTextLang, agentTextLangSetting, agentFacingLang, renderedEnglish } from '../web/agent-text-lang.js'
+import { agentTextLang, agentTextLangSetting, agentFacingLang, approvalTextLang, renderedEnglish } from '../web/agent-text-lang.js'
 import { parseEnvContent } from '../env-parse.js'
 
 const env = (v?: string) => (): Record<string, string> => (v === undefined ? {} : { AGENT_TEXT_LANG: v })
@@ -25,11 +25,21 @@ describe('agentTextLang', () => {
     expect(agentTextLang(env(), renderedEn)).toBe('en')
   })
 
-  it('only the exact values: anything else is not set (Hungarian on a not English-rendered install)', () => {
-    for (const v of ['EN', 'english', '', 'de']) {
+  it('only a language code: anything else is not set (Hungarian on a not English-rendered install)', () => {
+    for (const v of ['EN', 'english', '', 'deu', 'd']) {
       expect(agentTextLang(env(v), notRendered), JSON.stringify(v)).toBe('hu')
       expect(agentTextLangSetting(env(v)), JSON.stringify(v)).toBeNull()
     }
+  })
+
+  it('LANGFALLBACKEN1209: another language code is English, never Hungarian (no table in that language yet)', () => {
+    for (const v of ['de', 'fr']) {
+      expect(agentTextLang(env(v), notRendered), v).toBe('en')
+      expect(agentTextLangSetting(env(v)), v).toBe('en')
+      expect(approvalTextLang(env(v)), v).toBe('en')
+    }
+    expect(approvalTextLang(env('hu'))).toBe('hu')
+    expect(approvalTextLang(env())).toBe('hu')
   })
 
   it('the real .env parser trims: AGENT_TEXT_LANG=en with trailing spaces is en (the reader never sees the spaces)', () => {

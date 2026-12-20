@@ -36,6 +36,10 @@ INSTALL_STEP="init"
 
 # shellcheck source=install-lang.sh
 source "$(dirname "$0")/install-lang.sh"
+# LANGDEDEFAULT1219: German edition. Run on its own (no install.sh before it), the installer speaks German, and the
+# persona decision further down reads the same value.
+MARVEEN_LANG="${MARVEEN_LANG:-de}"
+export MARVEEN_LANG
 
 # #1874: the managed-settings.json writes below are machine-wide (org-policy layer)
 # and need root. Say what is written and why, ONCE, before the first of them asks
@@ -382,7 +386,7 @@ offer_claude_fallback() {
   if [ -t 0 ]; then
     read -rp "$(_t prompt_open_claude)" OPEN_CLAUDE
     OPEN_CLAUDE=${OPEN_CLAUDE:-n}
-    if [[ "$OPEN_CLAUDE" == "i" || "$OPEN_CLAUDE" == "y" ]]; then
+    if [[ "$OPEN_CLAUDE" == "i" || "$OPEN_CLAUDE" == "y" || "$OPEN_CLAUDE" == "j" ]]; then
       # `claude` takes the initial prompt as a POSITIONAL argument. The old
       # `--prompt` flag no longer exists (unknown option '--prompt'), so the
       # offer died at the exact moment the operator asked for help.
@@ -478,7 +482,7 @@ elif macos_version_lt "$MACOS_VER" "$BREW_OLDEST_SUPPORTED"; then
   CONT_OLD_MACOS=${CONT_OLD_MACOS:-i}
   # hu prompt: i/n, en prompt: y/n -- mindket igen-alak elfogadva.
   case "$CONT_OLD_MACOS" in
-    i|I|y|Y) : ;;
+    i|I|y|Y|j|J) : ;;
     *) fail "$(_t macos.ver_unsupported_abort)" ;;
   esac
 fi
@@ -697,7 +701,7 @@ if ! command -v claude &>/dev/null; then
   echo -e "  ${RED}✗${NC} $(_t macos.claude_missing)"
   echo -e "${ORANGE}$(_t macos.install_claude_hint)${NC}"
   read -rp "$(_t prompt_install_claude)" INSTALL_CLAUDE
-  if [[ "$INSTALL_CLAUDE" == "i" || "$INSTALL_CLAUDE" == "y" ]]; then
+  if [[ "$INSTALL_CLAUDE" == "i" || "$INSTALL_CLAUDE" == "y" || "$INSTALL_CLAUDE" == "j" ]]; then
     # NPMPERM1: hivatalos nodejs.org .pkg-s (vagy Intel) gepen a globalis
     # node_modules root-tulajdonu -- EACCES-szel halna. Pre-flight + kiut.
     if ! ensure_global_npm_writable; then
@@ -779,7 +783,7 @@ echo -e "${DIM}$(_t macos.auth_hint_1)${NC}"
 echo -e "${DIM}$(_t macos.auth_hint_2)${NC}"
 echo -e "${DIM}$(_t macos.auth_hint_3)${NC}"
 read -rp "$(_t prompt_login)" DO_AUTH
-if [[ "$DO_AUTH" == "i" || "$DO_AUTH" == "y" ]]; then
+if [[ "$DO_AUTH" == "i" || "$DO_AUTH" == "y" || "$DO_AUTH" == "j" ]]; then
   # `&& ... || ...` rather than a `set +e` window: a `trap ... ERR` fires
   # regardless of the errexit setting, and on_error() above EXITS, so a window
   # never protected the branch below -- only keeping the command out of the
@@ -2321,7 +2325,7 @@ INSTALL_STEP="migration"
 read -rp "$(_t prompt_migrate)" DO_MIGRATE
 DO_MIGRATE=${DO_MIGRATE:-n}
 case "$DO_MIGRATE" in
-  i|I|y|Y)
+  i|I|y|Y|j|J)
     if [ -f "$INSTALL_DIR/scripts/migrate.sh" ]; then
       "$INSTALL_DIR/scripts/migrate.sh" || warn "$(_t macos.migrate_failed | sed 's/^ *//')"
     else

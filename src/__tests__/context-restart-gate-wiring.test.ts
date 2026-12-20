@@ -10,6 +10,12 @@
 // (`gatherGateInputs` / `checkAgent`) with the production defaults, and each one
 // names the mutant it kills.
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
+// LANGDEDEFAULT1219: the German edition defaults DASHBOARD_LANG to de, and agent-facing texts read a de install as en
+// (LANGFALLBACKEN1209). The Hungarian texts below are pinned with an explicit hu.
+vi.mock('../settings-store.js', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('../settings-store.js')>()
+  return { ...orig, getEffectiveSettingValue: (key: string) => (key === 'DASHBOARD_LANG' ? 'hu' : orig.getEffectiveSettingValue(key)) }
+})
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

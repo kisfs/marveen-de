@@ -27,6 +27,7 @@ import { isIP } from 'node:net'
 import { readBody, json } from '../http-helpers.js'
 import { logger } from '../../logger.js'
 import { getEffectiveSettingValue } from '../../settings-store.js'
+import { textLangOf } from '../agent-text-lang.js'
 import { notifySecurityEvent, sendOwnerPrivate, ownerPrivateRoute } from '../../notify.js'
 import { noResetPathText, resetCodeNotSentText, resetPathProblem } from '../reset-path-text.js'
 import { parseCookies, SESSION_COOKIE_NAME, messengerNameTaken, companionRecipientInvalid } from '../auth-gate.js'
@@ -387,8 +388,9 @@ const DEVICE_KEY_MAX_EXPIRY_DAYS = 3650
 export function dashboardLang(read: () => unknown = () => getEffectiveSettingValue('DASHBOARD_LANG')): 'hu' | 'en' {
   let v: unknown
   try { v = read() } catch { v = null }
-  // German edition: the server-side texts (reset code, reset-path errors) have no German copy, so de falls back to en.
-  return v === 'en' || v === 'de' ? 'en' : 'hu'
+  // LANGFALLBACKEN1209: hu only for hu (or nothing set); another language code is en. German edition: the
+  // server-side texts (reset code, reset-path errors) have no German copy, so de falls back to en.
+  return textLangOf(v) ?? 'hu'
 }
 
 /** German edition: the language the sign-in page shows (/api/auth/status lang). Unlike dashboardLang it keeps 'de',

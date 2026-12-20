@@ -146,11 +146,22 @@ describe('persona_template and the once-decided AGENT_TEXT_LANG (scripts/lib/per
     expect(envFile()).toBe('AGENT_TEXT_LANG=en\n')
   })
 
-  it('first render: Hungarian (and the key hu) by default, for another language, without the English file; MARVEEN_LANG wins', () => {
-    for (const o of [{}, { lang: 'hu' }, { lang: 'de' }, { lang: 'EN' }, { lang: 'en', en: false }, { lang: 'hu', dotLang: 'en' }] as Opts[]) {
+  it('first render: Hungarian (and the key hu) by default, for a value that is not a language code, without the English file; MARVEEN_LANG wins', () => {
+    for (const o of [{}, { lang: 'hu' }, { lang: 'EN' }, { lang: 'en', en: false }, { lang: 'de', en: false }, { lang: 'hu', dotLang: 'en' }] as Opts[]) {
       expect(pick('CLAUDE.md.template', { ...o, env: 'A=1' }, 'decide'), JSON.stringify(o)).toBe('<dir>/templates/CLAUDE.md.template')
       expect(envFile(), JSON.stringify(o)).toBe('A=1\nAGENT_TEXT_LANG=hu\n')
     }
+  })
+
+  it('LANGFALLBACKEN1209: first render for another language code (de) is English, and the key is en', () => {
+    expect(pick('CLAUDE.md.template', { lang: 'de', env: 'A=1\n' }, 'decide')).toBe('<dir>/templates/en/CLAUDE.md.template')
+    expect(envFile()).toBe('A=1\nAGENT_TEXT_LANG=en\n')
+    expect(pick('SOUL.md.template', { dotLang: 'de\n', env: '' }, 'decide')).toBe('<dir>/templates/en/SOUL.md.template')
+    expect(envFile()).toBe('AGENT_TEXT_LANG=en\n')
+  })
+
+  it('LANGFALLBACKEN1209: read only, a hand-set AGENT_TEXT_LANG=de is English', () => {
+    expect(pick('CLAUDE.md.template', { env: 'AGENT_TEXT_LANG=de\n' })).toBe('<dir>/templates/en/CLAUDE.md.template')
   })
 
   it('the key decides every later render; nothing more is written', () => {

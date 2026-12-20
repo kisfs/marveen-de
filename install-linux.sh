@@ -159,6 +159,10 @@ else
   unset _lang_url _lang_tmp _lang_ok
 fi
 # end of the install-lang loader (MARVEENLANG1763)
+# LANGDEDEFAULT1219: German edition. Run on its own (the one-liner, no install.sh before it), the installer speaks German,
+# and the persona decision further down reads the same value.
+MARVEEN_LANG="${MARVEEN_LANG:-de}"
+export MARVEEN_LANG
 
 # #1874: the managed-settings.json writes below are machine-wide (org-policy layer)
 # and need root. Say what is written and why, ONCE, before the first of them asks
@@ -186,7 +190,7 @@ offer_claude_fallback() {
     ni_answer OPEN_CLAUDE fixed "" n ||
     read -rp "$(_t prompt_open_claude)" OPEN_CLAUDE
     OPEN_CLAUDE=${OPEN_CLAUDE:-n}
-    if [[ "$OPEN_CLAUDE" == "i" || "$OPEN_CLAUDE" == "y" ]]; then
+    if [[ "$OPEN_CLAUDE" == "i" || "$OPEN_CLAUDE" == "y" || "$OPEN_CLAUDE" == "j" ]]; then
       # `claude` az inicialis promptot pozicionalis argumentumkent veszi.
       # A regi `--prompt` flag mar nem letezik (unknown option '--prompt').
       claude "$prompt"
@@ -439,7 +443,11 @@ else
 fi
 echo -e "${DIM}   ▘▘ ▝▝${NC}"
 echo ""
-echo -e "${DIM}  Telepito wizard - Linux (Ubuntu/Debian)${NC}"
+if [[ "${MARVEEN_LANG:-de}" == "hu" ]]; then
+  echo -e "${DIM}  Telepito wizard - Linux (Ubuntu/Debian)${NC}"
+else
+  echo -e "${DIM}$(_t linux.wizard_title)${NC}"
+fi
 echo ""
 
 # ── WSLMNT1 vedohalo: /mnt/ ala klonozott repo ──────────────────────
@@ -641,7 +649,7 @@ if command -v free &>/dev/null; then
       ni_answer CREATE_SWAP yn MARVEEN_SWAP i ||
       read -rp "$(_t prompt_swap)" CREATE_SWAP
       CREATE_SWAP=${CREATE_SWAP:-i}
-      if [[ "$CREATE_SWAP" == [iIyY] ]]; then # ISSUE3219Y: the English prompt asks (y/n)
+      if [[ "$CREATE_SWAP" == [iIyYjJ] ]]; then # ISSUE3219Y: the English prompt asks (y/n)
         echo -e "  Swap letrehozasa (sudo szukseges)..."
         sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
         if swapon --show | grep -q '/swapfile'; then
@@ -1472,7 +1480,7 @@ if [ "$IS_HEADLESS" = "true" ]; then
   CONTINUE_MCP=${CONTINUE_MCP:-i}
   # ISSUE3219Y: the English prompt asks (y/n), so "y" continues like "i" (any case), as at the migration prompt.
   case "$CONTINUE_MCP" in
-    i|I|y|Y) ;;
+    i|I|y|Y|j|J) ;;
     *)
       echo -e "  ${DIM}$(_t linux.vps_aborted)${NC}"
       exit 0
@@ -2517,7 +2525,7 @@ else
   ni_answer DO_WHISPER yn MARVEEN_WHISPER n ||
   read -rp "$(_t prompt_whisper)" DO_WHISPER
   DO_WHISPER=${DO_WHISPER:-n}
-  if [[ "$DO_WHISPER" == [iIyY] ]]; then # ISSUE3219Y: the English prompt asks (y/n)
+  if [[ "$DO_WHISPER" == [iIyYjJ] ]]; then # ISSUE3219Y: the English prompt asks (y/n)
     pipx install openai-whisper 2>/dev/null &&
       ok "openai-whisper telepitve" ||
       warn "whisper telepites sikertelen (kezzel: pipx install openai-whisper)"
@@ -3291,7 +3299,7 @@ ni_answer DO_MIGRATE fixed "" n ||
 read -rp "$(_t prompt_migrate)" DO_MIGRATE
 DO_MIGRATE=${DO_MIGRATE:-n}
 case "$DO_MIGRATE" in
-  i|I|y|Y)
+  i|I|y|Y|j|J)
     if [ -f "$INSTALL_DIR/scripts/migrate.sh" ]; then
       "$INSTALL_DIR/scripts/migrate.sh" || warn "$(_t macos.migrate_failed | sed 's/^ *//')"
     else

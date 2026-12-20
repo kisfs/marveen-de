@@ -13,6 +13,7 @@
 // - The seeded skills and scheduled tasks: docker/lang-switch-seeds.sh, the image update's seed refresh with the new
 //   language (its own untouched rule, either language), one report line per file.
 import { join } from 'node:path'
+import { textLangOf } from './agent-text-lang.js'
 
 export type InstallLang = 'en' | 'hu'
 export type FileOutcome = 're-rendered' | 'kept_customized' | 'unchanged' | 'added'
@@ -53,9 +54,9 @@ export interface LangSwitchDeps {
 export const FIRST_BOOT_OWNER = 'Owner'
 export const FIRST_BOOT_BOT = 'Marveen'
 
-/** The install's language as the persona helper reads it: the key, hu without it. */
+/** The install's language as the persona helper reads it: the key, hu without it; another language code is en (LANGFALLBACKEN1209). */
 export function installLang(readEnv: (key: string) => string | null): InstallLang {
-  return readEnv('AGENT_TEXT_LANG') === 'en' ? 'en' : 'hu'
+  return textLangOf(readEnv('AGENT_TEXT_LANG')) ?? 'hu'
 }
 
 /** The template of a persona file in a language, as scripts/lib/persona-template.sh picks it: en only where it exists. */

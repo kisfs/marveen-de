@@ -95,11 +95,16 @@ describe('the pairtext patch', () => {
     expect(hu[0]).toContain('Ez a bot egy Marveen-ügynökhöz kapcsol.')
   })
 
-  it('falls back to Hungarian for any other value', () => {
-    for (const v of ['de', '', 'EN-us', '"']) {
+  it('falls back to Hungarian for a value that is not a language code', () => {
+    for (const v of ['', 'EN-us', '"']) {
       writeFileSync(join(install, '.env'), `AGENT_TEXT_LANG=${v}\n`)
       expect(run().state.lang).toBe('hu')
     }
+  })
+
+  it('LANGFALLBACKEN1209: another language code (de) is English, never Hungarian', () => {
+    writeFileSync(join(install, '.env'), 'AGENT_TEXT_LANG=de\n')
+    expect(run().state.lang).toBe('en')
   })
 
   it('gives back the original lines byte-exact when ours are stripped', () => {

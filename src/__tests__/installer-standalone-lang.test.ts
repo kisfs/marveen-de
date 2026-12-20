@@ -11,7 +11,7 @@
  * plays raw.githubusercontent.com and serves this checkout's install-lang.sh.
  * - From an EMPTY directory, the README's exact command shape (curl -o install.sh
  *   && bash install.sh), and the Windows/WSL wrapper's shape (downloaded into a
- *   tmp dir as marveen-install.sh, run from another cwd), get past the loader: the language works (hu and en),
+ *   tmp dir as marveen-install.sh, run from another cwd), get past the loader: the language works (de by default, and en),
  *   the file came from the ref in MARVEEN_REF (default main), the temp copy is
  *   removed.
  * - With install-lang.sh next to the script (a checkout, the Bridge), it is
@@ -97,12 +97,12 @@ async function readmeRun(shell: string, env: Record<string, string> = {}) {
 }
 
 describe.each(shells)('install-linux.sh run on its own (%s)', (shell) => {
-  it('the README one-liner from an empty directory gets past the language loader (hu)', async () => {
+  it('the README one-liner from an empty directory gets past the language loader (de, the German edition default)', async () => {
     mode = 'ok'; hits.length = 0
     const r = await readmeRun(shell)
     expect(r.stderr).not.toMatch(/install-lang\.sh: No such file/)
     expect(r.status).toBe(0)
-    expect(r.stdout).toContain('LANG_OK:[1/7] Előfeltételek ellenőrzése...')
+    expect(r.stdout).toContain('LANG_OK:[1/7] Voraussetzungen werden geprüft...')
     expect(hits).toEqual(['/main/install-linux.sh', '/main/install-lang.sh'])
     expect(r.leftovers).toEqual([])
   })
@@ -132,7 +132,7 @@ describe.each(shells)('install-linux.sh run on its own (%s)', (shell) => {
     for (const d of [fakeTmp, cwd, lang]) rmSync(d, { recursive: true, force: true })
     expect(r.stderr).not.toMatch(/install-lang\.sh: No such file/)
     expect(r.status).toBe(0)
-    expect(r.stdout).toContain('LANG_OK:[1/7] Előfeltételek ellenőrzése...')
+    expect(r.stdout).toContain('LANG_OK:[1/7] Voraussetzungen werden geprüft...')
     expect(hits).toEqual(['/main/install-linux.sh', '/main/install-lang.sh'])
     // nothing but the downloaded script next to it, and no temp copy left
     expect(inFakeTmp).toEqual(['marveen-install.sh'])
@@ -149,7 +149,7 @@ describe.each(shells)('install-linux.sh run on its own (%s)', (shell) => {
     })
     rmSync(dir, { recursive: true, force: true })
     expect(r.status).toBe(0)
-    expect(r.stdout).toContain('LANG_OK:[1/7] Előfeltételek ellenőrzése...')
+    expect(r.stdout).toContain('LANG_OK:[1/7] Voraussetzungen werden geprüft...')
     expect(hits).toEqual([])
   })
 
