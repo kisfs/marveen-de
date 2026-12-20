@@ -45,6 +45,20 @@ SESSION="${MAIN_AGENT_ID}-channels"
 BOT_NAME="$(env_val BOT_NAME)"
 BOT_NAME="${BOT_NAME:-$MAIN_AGENT_ID}"
 
+# LIMITMONLANG1210: the alerts go to the owner, so they speak the install's owner language: the AGENT_TEXT_LANG
+# key as scripts/lib/persona-template.sh reads it (hu without the key, as before), and de only where the raw key is
+# de (src/web/agent-text-lang.ts ownerTextLang). Without the library, or on any odd value: hu, byte-identical to
+# the old fixed text.
+ALERT_LANG=hu
+if [ -f "$INSTALL_DIR/scripts/lib/persona-template.sh" ]; then
+  ALERT_LANG="$(. "$INSTALL_DIR/scripts/lib/persona-template.sh" 2>/dev/null && {
+    l="$(agent_text_lang "$INSTALL_DIR")"
+    if [ "$l" = en ] && [ "$(_atl_value "$INSTALL_DIR")" = de ]; then l=de; fi
+    printf '%s' "$l"
+  })"
+  case "$ALERT_LANG" in hu|en|de) ;; *) ALERT_LANG=hu ;; esac
+fi
+
 . "$(cd "$(dirname "$0")" && pwd)/lib/owner-chat.sh"
 # CHATID0: resolve_owner_chat_id, not a raw ALLOWED_CHAT_ID read -- the old
 # read let the installer's "0" placeholder through unnoticed, and never fell
@@ -172,7 +186,7 @@ if [ -s "$QUOTA_FILE" ] && command -v python3 >/dev/null 2>&1; then
     # empty, and the `case` below has no empty branch -- so the measured quota
     # path could drop out of a round without a single word in the log.
     QUOTA_ERR="$STORE/.quota-check.stderr"
-    QUOTA_OUT="$(QUOTA_FILE="$QUOTA_FILE" QUOTA_WARN_PCT="$QUOTA_WARN_PCT" QUOTA_MAX_AGE_SEC="${QUOTA_MAX_AGE_SEC:-}" python3 "$QUOTA_CHECK" 2>"$QUOTA_ERR")"
+    QUOTA_OUT="$(QUOTA_LANG="$ALERT_LANG" QUOTA_FILE="$QUOTA_FILE" QUOTA_WARN_PCT="$QUOTA_WARN_PCT" QUOTA_MAX_AGE_SEC="${QUOTA_MAX_AGE_SEC:-}" python3 "$QUOTA_CHECK" 2>"$QUOTA_ERR")"
     if [ -s "$QUOTA_ERR" ]; then
       log "quota-check.py uzenete: $(tr '\n' ' ' < "$QUOTA_ERR")"
     fi
@@ -204,11 +218,24 @@ if [ -s "$QUOTA_FILE" ] && command -v python3 >/dev/null 2>&1; then
         # The stamp is written AFTER a confirmed delivery, never before: a failed
         # alert buried by its own suppression stamp is lost forever, and the next
         # tick would report "quota signal unchanged, already alerted".
-        if send_alert "‼️ CLAUDE KERET ($BOT_NAME monitor)
+        case "$ALERT_LANG" in
+          en) QMSG="‼️ CLAUDE QUOTA ($BOT_NAME monitor)
 
 $QTEXT
 
-Ezt Claude nelkul mertem, a status line altal kiadott szamokbol. Ha elfogy, az agensek nem tudnak valaszolni a keret nullazodasaig." "quota:$QKEY"; then
+Measured without Claude, from the numbers the status line reports. If it runs out, the agents cannot answer until the quota resets." ;;
+          de) QMSG="‼️ CLAUDE-KONTINGENT ($BOT_NAME-Monitor)
+
+$QTEXT
+
+Ohne Claude-Aufruf gemessen, aus den Werten der Statuszeile. Ist das Kontingent aufgebraucht, können die Agenten bis zum Zurücksetzen nicht antworten." ;;
+          *) QMSG="‼️ CLAUDE KERET ($BOT_NAME monitor)
+
+$QTEXT
+
+Ezt Claude nelkul mertem, a status line altal kiadott szamokbol. Ha elfogy, az agensek nem tudnak valaszolni a keret nullazodasaig." ;;
+        esac
+        if send_alert "$QMSG" "quota:$QKEY"; then
           printf '%s' "$QKEY" > "$QSTATE"
         else
           log "quota alert NOT delivered, stamp withheld -- the next tick retries: $QKEY"
@@ -240,7 +267,7 @@ CANDIDATE="$(
   { tail -n 200 "$STORE/channels.log" "$STORE/channels.error.log" "$STORE/dashboard.log" 2>/dev/null;
     pane_text;
   } | grep -iE "usage limit reached|reached your (usage|plan|weekly) limit|your limit will reset|approaching your usage limit|approaching[^|]*(weekly|usage) limit|[0-9]+-hour limit reached|(weekly|session) limit reached|rate_limit_error|429 too many requests|quota exceeded|out of (usage|credits)|hit your [a-z0-9. ]+ limit" \
-    | grep -viE "rate.?limit.?error class|no rate|within limit|limit-monitor|LIMIT-FIGYELMEZT|email/nap|req/nap|/nap free|kérés/hó|/hó\b|approaching\.\*limit|^[[:space:]]*(⎿[[:space:]]*)?[$] |grep -[a-zA-Z]*E |limit-monitor[.]sh"
+    | grep -viE "rate.?limit.?error class|no rate|within limit|limit-monitor|LIMIT-FIGYELMEZT|LIMIT WARNING|LIMIT-WARNUNG|email/nap|req/nap|/nap free|kérés/hó|/hó\b|approaching\.\*limit|^[[:space:]]*(⎿[[:space:]]*)?[$] |grep -[a-zA-Z]*E |limit-monitor[.]sh"
 )"
 
 if [ -z "$CANDIDATE" ]; then
@@ -277,12 +304,26 @@ esac
 
 # (2) Fallback path: text signals in the logs and the live panes.
 SNIP="$(printf '%s' "$CANDIDATE" | head -3)"
-MSG="⚠️ LIMIT-FIGYELMEZTETÉS ($BOT_NAME monitor)
+case "$ALERT_LANG" in
+  en) MSG="⚠️ LIMIT WARNING ($BOT_NAME monitor)
+A limit signal appeared in the logs/session:
+
+$SNIP
+
+We may be close to the Claude subscription limit, or have reached it. If needed, I will space out the heartbeat or pause. Look at the session if you can." ;;
+  de) MSG="⚠️ LIMIT-WARNUNG ($BOT_NAME-Monitor)
+In den Logs/der Sitzung ist ein Limit-Signal aufgetaucht:
+
+$SNIP
+
+Möglicherweise ist das Kontingent des Claude-Abos fast oder ganz aufgebraucht. Bei Bedarf lasse ich den Heartbeat seltener laufen oder lege eine Pause ein. Sieh dir die Sitzung an, wenn du kannst." ;;
+  *) MSG="⚠️ LIMIT-FIGYELMEZTETÉS ($BOT_NAME monitor)
 A logokban/sessionben limit-jel jelent meg:
 
 $SNIP
 
-Lehet hogy közeledünk vagy elértük a Claude előfizetés keretét. Ha kell, ritkítom a heartbeatet vagy szünetet tartok. Nézd meg a sessiont ha tudod."
+Lehet hogy közeledünk vagy elértük a Claude előfizetés keretét. Ha kell, ritkítom a heartbeatet vagy szünetet tartok. Nézd meg a sessiont ha tudod." ;;
+esac
 # Both alert paths now share ONE contract via send_alert(): honest send, and the
 # dedupe stamp written ONLY after a confirmed delivery, so a failed alert retries
 # on the next timer tick instead of vanishing behind its own suppression stamp.

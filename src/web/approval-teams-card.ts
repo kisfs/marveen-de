@@ -141,6 +141,30 @@ const T = {
     alertRefused: (reason: string, id: string) => `[approval] A Teams card click was not accepted (${reason}); the request (${id}) is unchanged.`,
     alertChanged: (id: string) => `[approval] The request (${id}) changed after its Teams card was sent; the click decided nothing.`,
   },
+  // LANGDE1209: a de install (approvalTextLang). The request content in it (the agent spec, the connector facts) stays
+  // English, as in the Telegram bot (N1).
+  de: {
+    title: 'Freigabe nötig: E-Mail-Versand',
+    agentTitle: 'Freigabe nötig: einen neuen Agenten anlegen',
+    agentFallback: (id: string) => `Freigabe nötig: einen neuen Agenten anlegen (${id}). Wenn die Karte nicht angezeigt wird, entscheide im Dashboard.`,
+    agentApproved: (w: string) => `Freigegeben (${w}). Der Agent wird nach der freigegebenen Beschreibung angelegt.`,
+    agent: 'Anfragender Agent', to: 'An', cc: 'Cc', bcc: 'Bcc', account: 'Konto', replyTo: 'Antwort an', render: 'Darstellung', format: 'Format',
+    attachment: 'Anhang', expires: 'Läuft ab', text: 'E-Mail-Text', anchor: 'Anker (sha256)', none: '(keine)',
+    more: (n: number) => `(+${n} Zeichen: der vollständige Text steht im Dashboard)`,
+    approve: 'Freigeben', reject: 'Ablehnen',
+    fallback: (id: string) => `Freigabe nötig: E-Mail-Versand (${id}). Wenn die Karte nicht angezeigt wird, entscheide im Dashboard.`,
+    result: {
+      approved: (w: string) => `Freigegeben (${w}). Die E-Mail darf innerhalb von 30 Minuten versendet werden.`,
+      rejected: (w: string) => `Abgelehnt (${w}).`,
+      expired: 'Abgelaufen: Über diese Anfrage kann nicht mehr entschieden werden.',
+      already: 'Über diese Anfrage wurde bereits entschieden.',
+      changed: 'Die Anfrage hat sich seit dem Versand der Karte geändert: Hier kann nicht entschieden werden, sieh im Dashboard nach.',
+      notAccepted: 'Dieser Klick konnte nicht angenommen werden; die Anfrage ist unverändert. Du kannst im Dashboard entscheiden.',
+      unavailable: 'Hier kann gerade nicht entschieden werden; du kannst im Dashboard entscheiden.',
+    },
+    alertRefused: (reason: string, id: string) => `[approval] Ein Klick auf einer Teams-Karte wurde nicht angenommen (${reason}); die Anfrage (${id}) ist unverändert.`,
+    alertChanged: (id: string) => `[approval] Die Anfrage (${id}) hat sich seit dem Versand ihrer Teams-Karte geändert; der Klick hat nichts entschieden.`,
+  },
 }
 
 type Card = Record<string, unknown>
@@ -150,7 +174,7 @@ const textBlock = (text: string, extra: Record<string, unknown> = {}) => ({ type
 /** The approval card, rendered from the verified envelope, or (AGENTCREATEPR3-1119) from the verified agent spec: the
  *  server's own text of the spec, whole (it is what the hash binds). Pure. */
 export function renderApprovalCard(approval: Approval, env: MailEnvelope | null, contentHash: string, expires: string, nonce: string, lang: ApprovalLang, spec?: AgentSpec): Card {
-  const t = T[huOrEn(lang)]
+  const t = T[lang]
   const action = (decision: 'approve' | 'reject', title: string, style: string) => ({
     type: 'Action.Execute', title, verb: APPROVAL_CARD_VERB, style, data: { approvalId: approval.id, decision, nonce },
   })
@@ -197,10 +221,10 @@ export type ResultKind = 'approved' | 'rejected' | 'expired' | 'already' | 'chan
 
 /** The card the click is answered with (it replaces the approval card). Pure. */
 export function renderResultCard(kind: ResultKind, lang: ApprovalLang, when: string, approvalId?: string, category?: string): Card {
-  const t = T[huOrEn(lang)].result
+  const t = T[lang].result
   const agent = category === 'agent_create'
-  const line = kind === 'approved' ? (agent ? T[huOrEn(lang)].agentApproved(when) : t.approved(when)) : kind === 'rejected' ? t.rejected(when) : t[kind]
-  const body: unknown[] = [textBlock(agent ? T[huOrEn(lang)].agentTitle : T[huOrEn(lang)].title, { weight: 'Bolder' }), textBlock(line)]
+  const line = kind === 'approved' ? (agent ? T[lang].agentApproved(when) : t.approved(when)) : kind === 'rejected' ? t.rejected(when) : t[kind]
+  const body: unknown[] = [textBlock(agent ? T[lang].agentTitle : T[lang].title, { weight: 'Bolder' }), textBlock(line)]
   if (approvalId) body.push(textBlock(approvalId, { isSubtle: true, size: 'Small' }))
   return { type: 'AdaptiveCard', $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', version: '1.4', body }
 }
@@ -221,7 +245,7 @@ export async function postApprovalCard(approval: Approval, route: Extract<CardRo
     return false
   }
   try {
-    const r = await deps.send(route.creds, stateDir, target.conversationId, (route.spec ? T[huOrEn(lang)].agentFallback : T[huOrEn(lang)].fallback)(approval.id), { card })
+    const r = await deps.send(route.creds, stateDir, target.conversationId, (route.spec ? T[lang].agentFallback : T[lang].fallback)(approval.id), { card })
     if (!r.messageId) {
       logger.warn({ approvalId: approval.id, status: r.status }, 'approval Teams card sent without an activity id: it cannot be bound, the decision stays on the dashboard')
       return false
@@ -282,7 +306,7 @@ export async function handleTeamsCardAction(authHeader: string | undefined, acti
   const category = getApproval(approvalId)?.category
   const refuse = (reason: string): CardActionAnswer => {
     logger.warn({ approvalId, reason }, 'approval Teams card action REFUSED: nothing decided')
-    try { deps.alert(T[huOrEn(lang)].alertRefused(reason, approvalId)) } catch { /* the log line stands */ }
+    try { deps.alert(T[lang].alertRefused(reason, approvalId)) } catch { /* the log line stands */ }
     return { status: 200, body: { card: renderResultCard('notAccepted', lang, '', approvalId, category) } }
   }
   const tenant = creds.tenant.toLowerCase()
@@ -307,7 +331,7 @@ export async function handleTeamsCardAction(authHeader: string | undefined, acti
       return { status: 200, body: { card: renderResultCard('expired', lang, when, approvalId, category) } }
     case 'content_changed':
       logger.warn({ approvalId }, 'approval Teams card action: the request changed after the card; nothing decided')
-      try { deps.alert(T[huOrEn(lang)].alertChanged(approvalId)) } catch { /* the log line stands */ }
+      try { deps.alert(T[lang].alertChanged(approvalId)) } catch { /* the log line stands */ }
       return { status: 200, body: { card: renderResultCard('changed', lang, when, approvalId, category) } }
     default:
       return { status: 200, body: { card: renderResultCard(res.approval?.status === 'timeout' ? 'expired' : 'already', lang, when, approvalId, category) } }

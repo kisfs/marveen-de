@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Quota-threshold check for limit-monitor.sh (MIOHEREDOC902).
 
-Reads QUOTA_FILE / QUOTA_WARN_PCT / QUOTA_MAX_AGE_SEC from the environment
+Reads QUOTA_FILE / QUOTA_WARN_PCT / QUOTA_MAX_AGE_SEC / QUOTA_LANG from the environment
 and prints STALE / EXPIRED / HIT lines exactly as the old in-script heredoc
 did (byte-parity measured against the pre-move body). Moved OUT of the
 shell command substitution because bash 3.2's $() scanner dies on any
@@ -115,7 +115,18 @@ if age > max_age:
 # Two levels are enough -- the heads-up, and the moment it is actually gone.
 levels = sorted({100.0, warn}, reverse=True)
 
-labels = {"five_hour": "5 oras keret", "seven_day": "heti keret"}
+# LIMITMONLANG1210: the HIT text goes to the owner in the install's owner language (limit-monitor.sh passes
+# QUOTA_LANG); unset or any other value is hu, byte-identical to before. The words follow src/web/quota-notice.ts.
+QLANG = os.environ.get("QUOTA_LANG", "")
+if QLANG == "en":
+    labels = {"five_hour": "5-hour window", "seven_day": "weekly window"}
+    used_fmt, reset_fmt, when_fmt = "%s: %d%% used", " (resets: %s)", "%d %b %H:%M"
+elif QLANG == "de":
+    labels = {"five_hour": "5-Stunden-Fenster", "seven_day": "Wochenfenster"}
+    used_fmt, reset_fmt, when_fmt = "%s: %d %% verbraucht", " (wird zurückgesetzt: %s)", "%d.%m. %H:%M"
+else:
+    labels = {"five_hour": "5 oras keret", "seven_day": "heti keret"}
+    used_fmt, reset_fmt, when_fmt = "%s: %d%% elhasznalva", " (nullazodik: %s)", "%m-%d %H:%M"
 labels_short = {"five_hour": "five_hour", "seven_day": "seven_day"}
 hits = []
 expired = []
@@ -139,7 +150,7 @@ for key in ("five_hour", "seven_day"):
     level = next((L for L in levels if pct >= L), warn)
     when = ""
     if isinstance(resets, (int, float)):
-        when = time.strftime("%m-%d %H:%M", time.localtime(resets))
+        when = time.strftime(when_fmt, time.localtime(resets))
     hits.append((key, round(float(pct)), when, int(resets or 0), int(level)))
 
 if not hits:
@@ -152,8 +163,9 @@ if not hits:
 key = "|".join("%s:%s:%s" % (k, lv, rs) for k, _p, _w, rs, lv in hits)
 lines = []
 for k, p, w, _rs, _lv in hits:
-    line = "%s: %d%% elhasznalva" % (labels[k], p)
+    line = used_fmt % (labels[k], p)
     if w:
-        line += " (nullazodik: %s)" % w
+        line += reset_fmt % w
     lines.append(line)
-print("HIT\t%s\t%s" % (key, " / ".join(lines)))
+# UTF-8 bytes, whatever the locale of the timer: the de text is not ASCII (hu and en are, so their bytes are as before).
+sys.stdout.buffer.write(("HIT\t%s\t%s\n" % (key, " / ".join(lines))).encode("utf-8"))

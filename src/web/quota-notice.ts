@@ -235,7 +235,7 @@ export function formatThresholdNotice(n: ThresholdNotice, lang: NoticeLang, nowS
   const plan = n.planLabel ?? defaultPlanLabel(lang)
   if (lang === 'de') {
     const name = n.kind === 'five_hour' ? 'das 5-Stunden-Fenster' : 'das Wochenfenster'
-    return `⚠️ KI-Kontingent, Abo „${plan}“: ${name} steht bei ${pct} %. Zurückgesetzt wird es: ${at}. Ist das Kontingent aufgebraucht, können die Agenten dieses Abos bis dahin nicht antworten.`
+    return `⚠️ KI-Kontingent, Abo „${plan}“: ${name} steht bei ${pct} %. Wird zurückgesetzt: ${at}. Ist das Kontingent aufgebraucht, können die Agenten dieses Abos bis dahin nicht antworten.`
   }
   if (lang === 'en') {
     const name = n.kind === 'five_hour' ? 'the 5-hour window' : 'the weekly window'

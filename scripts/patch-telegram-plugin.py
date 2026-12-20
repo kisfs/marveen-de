@@ -229,6 +229,15 @@ KBD_TEXT = {
         "expired": "This question has expired, type your answer.",
         "expired_button": "⏱ Expired, type your answer",
     },
+    # LANGDE1209: a de install (the raw AGENT_TEXT_LANG=de, lang_setting below).
+    "de": {
+        "not_allowed": "Nicht erlaubt.",
+        "answered": "Darauf hast du schon geantwortet.",
+        "dead": "Diese Schaltfläche funktioniert nicht mehr. Schreib deine Antwort als Nachricht.",
+        "failed": "Das konnte nicht gespeichert werden. Schreib deine Antwort als Nachricht.",
+        "expired": "Diese Frage ist abgelaufen. Schreib deine Antwort als Nachricht.",
+        "expired_button": "⏱ Abgelaufen, antworte per Nachricht",
+    },
 }
 KBD_EXPIRED_TOAST = KBD_TEXT["hu"]["expired"]
 KBD_EXPIRED_BUTTON = KBD_TEXT["hu"]["expired_button"]
@@ -599,12 +608,17 @@ PAIRTEXT_REPLY = {
           "jóváhagyni ezzel a kóddal: ${{result.code}}`",
     "en": "`${{result.isResend ? 'Still pending' : 'Pairing required'}}: approve this pairing in the Marveen dashboard "
           "with this code: ${{result.code}}`",
+    "de": "`${{result.isResend ? 'Noch ausstehend' : 'Kopplung erforderlich'}}: Gib diese Kopplung im Marveen-Dashboard "
+          "mit diesem Code frei: ${{result.code}}`",
 }
 PAIRTEXT_START = {
     "hu": "`Ez a bot egy Marveen-ügynökhöz kapcsol.\\n\\nPárosítás:\\n1. Írj nekem bármit, és kapsz egy 6 karakteres kódot.\\n"
           "2. A Marveen dashboardon hagyd jóvá ezzel a kóddal.\\n\\nUtána az ide írt üzeneteid az ügynökhöz jutnak.`",
     "en": "`This bot connects to a Marveen agent.\\n\\nTo pair:\\n1. DM me anything, and you get a 6-character code.\\n"
           "2. Approve it in the Marveen dashboard with that code.\\n\\nAfter that, DMs here reach the agent.`",
+    "de": "`Dieser Bot ist mit einem Marveen-Agenten verbunden.\\n\\nSo funktioniert die Kopplung:\\n1. Schreib mir eine beliebige "
+          "Nachricht, dann bekommst du einen 6-stelligen Kopplungscode.\\n2. Gib die Kopplung mit diesem Code im "
+          "Marveen-Dashboard frei.\\n\\nDanach erreichen deine Nachrichten hier den Agenten.`",
 }
 # The pair branch: the line ours goes after, and (lookahead) the plugin's own reply under it, exactly as published.
 PAIRTEXT_REPLY_ANCHOR = ("pair reply", re.compile(
@@ -674,6 +688,10 @@ INVITE_TEXT = {
     "en": {"wait": "You came with an invite, letting you in. Give it a few seconds, I will tell you when you can write.",
            "welcome": "You are in, go ahead and write. What you send here reaches the agent.",
            "already": "You are already in, go ahead and write."},
+    "de": {"wait": "Du bist mit einer Einladung gekommen, ich lasse dich herein. Einen Moment, ich sage dir Bescheid, "
+                   "sobald du schreiben kannst.",
+           "welcome": "Du bist drin und kannst schreiben. Was du hier schreibst, erreicht den Agenten.",
+           "already": "Du bist schon drin und kannst schreiben."},
 }
 INVITE_HELPERS = [
     "const MARVEEN_INVITE_TEXT = {texts}",
@@ -1114,13 +1132,14 @@ def max_age_setting(install_dir):
 
 def lang_setting(install_dir):
     """AGENT_TEXT_LANG from the install's .env, as src/web/agent-text-lang.ts reads it: en or hu. Another language code
-    (de, ...) is en (LANGFALLBACKEN1209). Unset, unreadable or not a language code: hu (Samu 73716)."""
+    (fr, ...) is en (LANGFALLBACKEN1209). Unset, unreadable or not a language code: hu (Samu 73716). LANGDE1209: de is
+    kept (the texts here are the owner's and the pairing user's, and each table has a de entry), as ownerTextLang."""
     try:
         with open(os.path.join(install_dir, ".env"), encoding="utf-8", errors="replace", newline="") as f:
             value = str(parse_env_content(f.read()).get("AGENT_TEXT_LANG", "")).strip().lower()
     except Exception:
         return "hu"
-    if value in ("en", "hu"):
+    if value in ("en", "hu", "de"):
         return value
     return "en" if len(value) == 2 and value.isascii() and value.isalpha() and value.islower() else "hu"
 

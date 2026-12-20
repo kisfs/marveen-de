@@ -62,6 +62,10 @@ chmod 0600 .env
 # LANGFALLBACKEN1209: the install speaks hu or en. Another language code (MARVEEN_LANG=de, ...) gets English, never
 # Hungarian: there is no table in that language yet, and its reader does not understand Hungarian. Normalised HERE,
 # where .lang is written, so every reader of .lang (start/stop/update/doctor/channels, the hooks) keeps seeing hu|en.
+# DOCKERLANGDE1210: the raw value is kept for the persona decision below (scripts/lib/persona-template.sh
+# agent_text_lang_decide), which keeps de in AGENT_TEXT_LANG (the German approval texts and persona) and serves it as
+# en to every other reader. Before this, the decision only ever saw the normalised en.
+MARVEEN_LANG_RAW="${MARVEEN_LANG:-}"
 case "${MARVEEN_LANG:-}" in hu|en|'') ;; [a-z][a-z]) MARVEEN_LANG=en ;; esac
 [ -f .lang ] || printf '%s\n' "${MARVEEN_LANG:-en}" > .lang
 # HOSTINGERROUTER1122: the platform marker, written once and only when the compose file sets it (hostinger-compose.yml).
@@ -84,7 +88,7 @@ OWNER_NAME="$(env_val OWNER_NAME)"; BOT_NAME="$(env_val BOT_NAME)"; AGENT_ID="$(
 # DOCKERSEEDREFRESH1108 / PERSONARENDERLITERAL1108: the seed rules update.sh runs (the persona renders below, copy_task,
 # the refresh at the end of the seeding).
 . scripts/lib/seed-refresh.sh || { say "scripts/lib/seed-refresh.sh is missing: the image is broken"; exit 1; }
-persona() { if [ -f scripts/lib/persona-template.sh ]; then (. scripts/lib/persona-template.sh; persona_template "$INSTALL_DIR" "$1" decide); else printf '%s' "templates/$1"; fi; }
+persona() { if [ -f scripts/lib/persona-template.sh ]; then (MARVEEN_LANG="${MARVEEN_LANG_RAW:-${MARVEEN_LANG:-}}"; . scripts/lib/persona-template.sh; persona_template "$INSTALL_DIR" "$1" decide); else printf '%s' "templates/$1"; fi; }
 if [ ! -f CLAUDE.md ] && [ -f templates/CLAUDE.md.template ]; then
   TZV="$(. scripts/lib/install-tz.sh; z="$(install_tz "$INSTALL_DIR")"; printf '%s' "${z:-UTC}")"
   # PERSONARENDERLITERAL1108: the shared literal render, through a temp file (CLAUDE.md is never left empty)

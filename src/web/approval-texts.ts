@@ -144,7 +144,7 @@ export const OWNER_TEXT = {
     alertReplyUsed: (id: string) => `[WARNUNG] Eine Slack-Antwort hatte bereits eine andere Anfrage entschieden, daher wurde diese Anfrage abgelehnt (ID: ${id}).`,
     alertRefused: (reason: string, id: string) => `[WARNUNG] Eine Slack-Freigabe konnte nicht verarbeitet werden (${reason}), daher wurde die Anfrage abgelehnt (ID: ${id}).`,
     targetChanged: (before: string, after: string, when: string) => [
-      `[WARNUNG] Der Slack-Empfänger (Kanal oder Person) für deine Benachrichtigungen und Freigabe-Anfragen wurde geändert: ${before} -> ${after || '(keins)'} (${when}).`,
+      `[WARNUNG] Der Slack-Empfänger (Kanal oder Person) für deine Benachrichtigungen und Freigabe-Anfragen wurde geändert: ${before} -> ${after || '(keiner)'} (${when}).`,
       'Neue Anfragen kommen ab jetzt nicht mehr in diesem Chat an.',
       'Wenn du das nicht geändert hast, stell es unter Dashboard -> Einstellungen -> NOTIFY_SLACK_TARGET wieder zurück und sag Bescheid.',
     ].join('\n'),

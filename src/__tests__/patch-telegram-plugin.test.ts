@@ -1966,11 +1966,11 @@ describe('kbd: the button toasts follow AGENT_TEXT_LANG', () => {
   }
   const fixture = () => readFileSync(FIXTURE, 'utf-8')
 
-  it('hu, and any value but en, gives the file patched without a language, byte for byte', () => {
+  it('hu, and any value but en and de, gives the file patched without a language, byte for byte', () => {
     for (const maxAge of [0, 24]) {
       const plain = patchText(fixture(), null, maxAge)
       expect(plain).toContain("await kbdToast('Erre már válaszoltál.')")
-      for (const lang of ['hu', 'de', '']) expect(patchText(fixture(), lang, maxAge), `${lang}/${maxAge}`).toBe(plain)
+      for (const lang of ['hu', 'fr', '']) expect(patchText(fixture(), lang, maxAge), `${lang}/${maxAge}`).toBe(plain)
     }
   })
 
@@ -2017,7 +2017,7 @@ describe('kbd: the button toasts follow AGENT_TEXT_LANG', () => {
     }
   })
 
-  it('both languages have the same texts, each safe between single quotes in the plugin source', () => {
+  it('every language has the same texts, each safe between single quotes in the plugin source', () => {
     const code = [
       'import importlib.util, json, sys',
       "spec = importlib.util.spec_from_file_location('ptp', sys.argv[1])",
@@ -2026,8 +2026,9 @@ describe('kbd: the button toasts follow AGENT_TEXT_LANG', () => {
     ].join('\n')
     const r = spawnSync('python3', ['-c', code, SCRIPT], { encoding: 'utf-8' })
     const texts = JSON.parse(r.stdout) as Record<string, Record<string, string>>
-    expect(Object.keys(texts).sort()).toEqual(['en', 'hu'])
+    expect(Object.keys(texts).sort()).toEqual(['de', 'en', 'hu'])
     expect(Object.keys(texts.en).sort()).toEqual(Object.keys(texts.hu).sort())
+    expect(Object.keys(texts.de).sort()).toEqual(Object.keys(texts.hu).sort())
     expect(texts.en).toEqual({ not_allowed: EN.notAllowed, answered: EN.answered, dead: EN.dead, failed: EN.failed,
       expired: EN.expired, expired_button: EN.expiredButton })
     for (const t of [...Object.values(texts.hu), ...Object.values(texts.en)]) {

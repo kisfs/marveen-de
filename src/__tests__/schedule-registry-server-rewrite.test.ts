@@ -239,6 +239,16 @@ describe('retireRotationHeartbeatTask (P5)', () => {
     expect(existsSync(join(SCHEDULED_TASKS_DIR, ROTATION_HEARTBEAT_TASK))).toBe(true)
   })
 
+  it('LANGDE1209: on a de install the one notice is German', async () => {
+    seeded('my own rotation prompt')
+    const h = deps()
+    expect(await retireRotationHeartbeatTask({ ...h.d, lang: () => 'de' as const })).toEqual({ result: 'disabled', told: true })
+    expect(h.sent).toHaveLength(1)
+    expect(h.sent[0]).toContain('ist jetzt ausgeschaltet (nicht gelöscht)')
+    expect(h.sent[0]).toContain('auf der Seite Zeitpläne')
+    expect(h.sent[0]).not.toMatch(/switched off|ütemezés/)
+  })
+
   it('an edited task the owner had already switched off is kept off, and the owner is still told once', async () => {
     seeded('my own rotation prompt', false)
     const h = deps()

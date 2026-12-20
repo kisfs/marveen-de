@@ -102,9 +102,22 @@ describe('the pairtext patch', () => {
     }
   })
 
-  it('LANGFALLBACKEN1209: another language code (de) is English, never Hungarian', () => {
-    writeFileSync(join(install, '.env'), 'AGENT_TEXT_LANG=de\n')
+  it('LANGFALLBACKEN1209: another language code (fr) is English, never Hungarian', () => {
+    writeFileSync(join(install, '.env'), 'AGENT_TEXT_LANG=fr\n')
     expect(run().state.lang).toBe('en')
+  })
+
+  it('LANGDE1209: AGENT_TEXT_LANG=de is German, and a change back to hu rebuilds the lines', () => {
+    writeFileSync(join(install, '.env'), 'AGENT_TEXT_LANG=de\n')
+    expect(run().state.lang).toBe('de')
+    const de = ours(readFileSync(server, 'utf-8'))
+    expect(de).toHaveLength(2)
+    expect(de.join('\n')).toContain('Dieser Bot ist mit einem Marveen-Agenten verbunden.')
+    expect(de.join('\n')).toContain('Gib diese Kopplung im Marveen-Dashboard mit diesem Code frei: ${result.code}')
+    expect(de.join('\n')).not.toMatch(/[áéíóőúű]|Pairing required/)
+    writeFileSync(join(install, '.env'), 'AGENT_TEXT_LANG=hu\n')
+    expect(run().state.files[0].patches.pairtext).toBe('patched')
+    expect(ours(readFileSync(server, 'utf-8')).join('\n')).toContain('Ez a bot egy Marveen-ügynökhöz kapcsol.')
   })
 
   it('gives back the original lines byte-exact when ours are stripped', () => {
