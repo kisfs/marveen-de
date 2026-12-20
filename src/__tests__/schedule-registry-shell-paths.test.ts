@@ -48,6 +48,10 @@ const UPDATE_FUNCS = REQUIRED.map((n) => {
   return f
 }).join('\n')
 
+// LANGDEHARD1220: update.sh's console messages moved into the _u language table; the probe script needs the real _u
+// (sliced from update.sh) and UPD_LANG=hu to keep asserting the Hungarian text.
+const U_TABLE = 'UPD_LANG=hu\n' + sliceShellFn(UPDATE, '_u')
+
 const FAKE_CLI = String.raw`
 const fs = require('fs'), path = require('path'), crypto = require('crypto')
 const storeDir = path.join(__dirname, '..', '..', 'store')
@@ -190,6 +194,7 @@ function runUpdateRefresh(install: string, home: string, extraEnv: Record<string
     `HOME="${home}"`,
     'MAIN_AGENT_ID="marveen"; BOT_NAME="Bot"; OWNER_NAME="Owner"; WEB_PORT="3420"',
     'SCHED_REVIEW_NAMES=""',
+    U_TABLE,
     UPDATE_FUNCS,
     // Same top-level sequence as update.sh before this round (refresh, then
     // one registration pass); after the fix the second call is a no-op.

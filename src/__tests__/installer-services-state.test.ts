@@ -10,6 +10,10 @@
 // The cases run the REAL script text: the start block with a stubbed launchd
 // helper, and the closing section from "# Done!" to the end with the real
 // install-lang.sh strings.
+//
+// The console messages of install-macos.sh moved into the language table (LANGDEHARD1220), so every harness gives
+// the cut-out text the real table. The English banner asserts run with MARVEEN_LANG=en (as before), the Hungarian
+// block text asserts run with MARVEEN_LANG=hu: same assertions, same strings, one run per language.
 import { describe, it, expect } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -41,6 +45,7 @@ const PRELUDE = [
 ].join('\n')
 
 function run(script: string, env: Record<string, string> = {}): { out: string; code: number | null } {
+  // MARVEEN_LANG defaults to en; a case that asserts the Hungarian text passes MARVEEN_LANG: 'hu'
   const dir = mkdtempSync(join(tmpdir(), 'svcstate-'))
   try {
     const f = join(dir, 'run.sh')
@@ -60,10 +65,12 @@ describe('the start block records the outcome (real block, stubbed launchd helpe
     run(
       [
         PRELUDE,
+        `. "${join(ROOT, 'install-lang.sh')}"`,
         `start_launchd_unit() { case "$1" in com.test.dashboard) echo "${dash}" ;; com.test.channels) echo "${ch}" ;; esac; }`,
         START_BLOCK,
         'echo "STATE=$SERVICES_STATE"',
       ].join('\n'),
+      { MARVEEN_LANG: 'hu' },
     )
 
   it('both units running: ok', () => {
@@ -110,6 +117,7 @@ describe('the closing section (real text from "# Done!" to the end, real strings
     expect(r.out).toContain('Marveen successfully installed!')
     expect(r.out).not.toContain('NOT running')
     expect(r.out).not.toContain('A SZOLGÁLTATÁSOK NEM FUTNAK')
+    expect(tail('ok', { MARVEEN_LANG: 'hu' }, 'DASHBOARD_PID=1; CHANNELS_PID=2').out).not.toContain('A SZOLGÁLTATÁSOK NEM FUTNAK')
   })
 
   it('down: no success banner; the state and the remedy are repeated last; exit 3', () => {
@@ -117,23 +125,29 @@ describe('the closing section (real text from "# Done!" to the end, real strings
     expect(r.code).toBe(3)
     expect(r.out).not.toContain('Marveen successfully installed!')
     expect(r.out).toContain('Marveen is installed, but its services are NOT running yet')
-    const last = r.out.slice(r.out.lastIndexOf('A SZOLGÁLTATÁSOK NEM FUTNAK'))
+    // the Hungarian block text: the same run with MARVEEN_LANG=hu
+    const hu = tail('down', { MARVEEN_LANG: 'hu' }, 'DASHBOARD_PID=; CHANNELS_PID=2')
+    expect(hu.code).toBe(3)
+    const last = hu.out.slice(hu.out.lastIndexOf('A SZOLGÁLTATÁSOK NEM FUTNAK'))
     expect(last).toContain('com.test.dashboard: nem fut')
     expect(last).not.toContain('com.test.channels: nem fut')
     expect(last).toContain('launchctl bootstrap gui/')
     expect(last).toContain('launchctl kickstart -p gui/')
     expect(r.out).not.toContain('ERRTRAP')
+    expect(hu.out).not.toContain('ERRTRAP')
   })
 
   it('down in the machine progress mode (Bridge): the block still prints, but exit 0 so its appended emit_result runs', () => {
     const r = tail('down', { MARVEEN_JSON_PROGRESS: '1' }, 'DASHBOARD_PID=; CHANNELS_PID=')
     expect(r.code).toBe(0)
-    expect(r.out).toContain('A SZOLGÁLTATÁSOK NEM FUTNAK')
     expect(r.out).not.toContain('Marveen successfully installed!')
+    const hu = tail('down', { MARVEEN_JSON_PROGRESS: '1', MARVEEN_LANG: 'hu' }, 'DASHBOARD_PID=; CHANNELS_PID=')
+    expect(hu.code).toBe(0)
+    expect(hu.out).toContain('A SZOLGÁLTATÁSOK NEM FUTNAK')
   })
 
   it('down with a broken auth too: both verdicts are repeated, exit 3', () => {
-    const r = tail('down', {}, 'DASHBOARD_PID=; CHANNELS_PID=; INSTALL_AUTH_STATE=BROKEN')
+    const r = tail('down', { MARVEEN_LANG: 'hu' }, 'DASHBOARD_PID=; CHANNELS_PID=; INSTALL_AUTH_STATE=BROKEN')
     expect(r.code).toBe(3)
     expect(r.out).toContain('AZ UGYNOKOK MEG NEM FOGNAK VALASZOLNI')
     expect(r.out).toContain('A SZOLGÁLTATÁSOK NEM FUTNAK')

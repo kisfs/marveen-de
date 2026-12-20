@@ -41,6 +41,9 @@ function run(o: { owner?: string; existing?: number | 'symlink' | 'missing'; sud
   const script = [
     'set -u',
     'ORANGE= RED= NC= DIM=',
+    // the messages moved into the language table (LANGDEHARD1220): the harness gives the cut-out function the real
+    // table, pinned to Hungarian because the test asserts the Hungarian text
+    `. ${JSON.stringify(join(__dirname, '..', '..', 'install-lang.sh'))}`,
     `LOG=${JSON.stringify(log)}`,
     'managed_settings_notice() { echo NOTICE >> "$LOG"; }',
     `fake_sudo() { echo "SUDO $*" >> "$LOG"; ${o.sudoFails ? 'return 1' : '"$@"'}; }`,
@@ -49,7 +52,7 @@ function run(o: { owner?: string; existing?: number | 'symlink' | 'missing'; sud
     `managed_dir_repair ${JSON.stringify(dir)}`,
     'echo "RC=$?"',
   ].join('\n')
-  const out = execFileSync('bash', ['-c', script], { encoding: 'utf-8' })
+  const out = execFileSync('bash', ['-c', script], { encoding: 'utf-8', env: { ...process.env, MARVEEN_LANG: 'hu' } })
   return { out, dir, target, log: readFileSync(log, 'utf-8') }
 }
 

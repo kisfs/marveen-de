@@ -74,6 +74,9 @@ function run(answer: Buffer | null, opts: { strict?: boolean; rc?: number; timeo
     'on_error() { echo "TRAP_FIRED line $1"; exit 1; }',
     "trap 'on_error $LINENO' ERR",
     "ORANGE='<O>'; DIM='<D>'; NC='</>'",
+    // the warning texts live in the language table (LANGDEHARD1220): the real table, pinned to Hungarian
+    `. '${join(ROOT, 'install-lang.sh')}' >/dev/null 2>&1`,
+    'MARVEEN_LANG=hu',
     'IS_WSL=true',
     isolated,
     'echo REACHED_THE_END',

@@ -253,9 +253,9 @@ managed_dir_repair() { # $1 = the managed dir
   [ "$owner" = "0" ] && [ "$mode" != "755" ] || return 0
   managed_settings_notice
   if /usr/bin/sudo /bin/chmod 0755 "$1" 2>/dev/null; then
-    echo -e "  ${ORANGE}!${NC} A $1 mappa joga $mode volt (a session nem latott bele) -- 0755-re allitva."
+    echo -e "$(_t inst.u253 "$1")"
   else
-    echo -e "  ${RED}✗${NC} A $1 mappa joga $mode, es nem sikerult 0755-re allitani -- kezi root-lepes:"
+    echo -e "$(_t inst.u254 "$1")"
     echo -e "  ${DIM}  sudo chmod 0755 \"$1\"${NC}"
   fi
 }
@@ -407,7 +407,7 @@ fail() {
 
 on_error() {
   echo ""
-  echo -e "${RED}Varatlan hiba a(z) '${INSTALL_STEP}' lepesben (sor: $1).${NC}"
+  echo -e "$(_t inst.u003 "$1")"
   explain_install_error "${INSTALL_ERRLOG:-}"
   offer_claude_fallback "$INSTALL_STEP" "Unexpected error at line $1" "$1"
   exit 1
@@ -542,7 +542,7 @@ check_cmd "git" "git" || MISSING=1
 if command -v node &>/dev/null; then
   NODE_VER=$(node -v | sed 's/v//' | cut -d. -f1)
   if [ "$NODE_VER" -lt 20 ]; then
-    echo -e "  ${RED}✗${NC} Node.js verzio: $(node -v) (minimum: v20)"
+    echo -e "$(_t inst.u437)"
     MISSING=1
   fi
 fi
@@ -561,7 +561,7 @@ if [ "$MISSING" -eq 1 ]; then
       eval "$(/usr/local/bin/brew shellenv)"
     fi
     if ! command -v brew &>/dev/null; then
-      fail "Homebrew telepitese sikertelen. Telepitsd manualisan (https://brew.sh) es futtasd ujra az installert."
+      fail "$(_t inst.u255)"
     fi
   fi
   command -v node &>/dev/null || brew install node@22
@@ -596,7 +596,7 @@ _run_remote_installer() {
   # No fixed /tmp fallback name: the installer runs as root, and a predictable path that it fills and then runs could
   # be replaced by another local user (Dani 73434). Without a private temp dir the step stops.
   if ! dir="$(mktemp -d 2>/dev/null)" || [ -z "$dir" ]; then
-    warn "$label: nem tudtam privat ideiglenes konyvtarat letrehozni (mktemp -d)."
+    warn "$(_t inst.u032)"
     return 1
   fi
   script="$dir/install.sh"
@@ -621,14 +621,14 @@ _run_remote_installer() {
       return 0
     fi
     if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
-      warn "$label: a(z) $n/$tries. probalkozas tullepte az idokorlatot (${REMOTE_INSTALL_TIMEOUT:-300} mp)."
+      warn "$(_t inst.u033)"
     else
-      warn "$label: a(z) $n/$tries. probalkozas sikertelen (kilepesi kod: $rc)."
+      warn "$(_t inst.u034)"
     fi
     n=$((n + 1))
     if [ "$n" -le "$tries" ]; then sleep "${REMOTE_INSTALL_RETRY_DELAY:-5}"; fi
   done
-  echo -e "  ${DIM}$label telepito utolso sorai:${NC}"
+  echo -e "$(_t inst.u035)"
   tail -n 15 "$log" 2>/dev/null | sed 's/^/    /'
   rm -rf "$dir"
   return 1
@@ -636,13 +636,13 @@ _run_remote_installer() {
 
 _install_bun_from_npm() {
   if ! command -v npm >/dev/null 2>&1; then
-    warn "Bun (npm tartalek): az npm nem elerheto."
+    warn "$(_t inst.u036)"
     return 1
   fi
   ensure_global_npm_writable auto || true
   local log rc=0 npm_prefix npm_bun real
   if ! log="$(mktemp 2>/dev/null)" || [ -z "$log" ]; then
-    warn "Bun (npm tartalek): nem tudtam privat ideiglenes fajlt letrehozni (mktemp)."
+    warn "$(_t inst.u037)"
     return 1
   fi
   if [ "${NPM_NEEDS_SUDO:-}" = "1" ]; then
@@ -673,8 +673,8 @@ _install_bun_from_npm() {
     rm -f "$log"
     return 0
   fi
-  warn "Bun (npm tartalek): sikertelen (kilepesi kod: $rc)."
-  echo -e "  ${DIM}Bun (npm tartalek) utolso sorai:${NC}"
+  warn "$(_t inst.u038)"
+  echo -e "$(_t inst.u039)"
   tail -n 15 "$log" 2>/dev/null | sed 's/^/    /'
   rm -f "$log"
   return 1
@@ -682,15 +682,15 @@ _install_bun_from_npm() {
 
 _install_bun() {
   if _run_remote_installer "Bun (GitHub-letoltes)" https://bun.sh/install _bun_present; then
-    ok "bun telepitve: $("$BUN_INSTALL/bin/bun" --version 2>/dev/null)"
+    ok "$(_t inst.u040)"
     return 0
   fi
-  warn "A Bun GitHub-letoltese nem sikerult; tartalek: npm install -g bun@${BUN_PIN} (registry.npmjs.org)."
+  warn "$(_t inst.u041)"
   if _install_bun_from_npm && _bun_present; then
-    ok "bun telepitve (npm tartalek): $("$BUN_INSTALL/bin/bun" --version 2>/dev/null)"
+    ok "$(_t inst.u042)"
     return 0
   fi
-  fail "A Bun telepitese nem sikerult: a GitHub-letoltes (bun.sh/install) es az npm-tartalek (bun@${BUN_PIN}) is bukott, az okot a fenti sorok mutatjak. Ellenorizd, hogy a gep eleri-e a github.com-ot vagy a registry.npmjs.org-ot, majd inditsd ujra a telepitest."
+  fail "$(_t inst.u043)"
 }
 _bun_present() { [ -x "$BUN_INSTALL/bin/bun" ] && "$BUN_INSTALL/bin/bun" --version >/dev/null 2>&1; }
 BUN_PIN="1.4.4"
@@ -721,9 +721,9 @@ if ! command -v claude &>/dev/null; then
   else
     # A javasolt parancs KULON, masolhato sorban -- egy workshop-resztvevo
     # kezzel gepelte at es egyetlen karakteren (@ = AltGr) elbukott.
-    echo -e "  ${DIM}Telepitsd (masold ki az alabbi sort):${NC}"
+    echo -e "$(_t inst.u256)"
     echo "    npm install -g @anthropic-ai/claude-code"
-    fail "Claude Code CLI szukseges a futtatashoz."
+    fail "$(_t inst.u257)"
   fi
 fi
 echo -e "  ${GREEN}✓${NC} Claude Code CLI"
@@ -791,7 +791,7 @@ if [[ "$DO_AUTH" == "i" || "$DO_AUTH" == "y" || "$DO_AUTH" == "j" ]]; then
   # errexit and the ERR trap, so this captures the status instead of aborting.
   claude auth login && AUTH_RC=0 || AUTH_RC=$?
   if [ "$AUTH_RC" -ne 0 ]; then
-    echo -e "  ${ORANGE}⚠${NC} Auth login nem fejezodott be sikeresen (exit $AUTH_RC)."
+    echo -e "$(_t inst.u258)"
     echo -e "  ${DIM}$(_t macos.auth_later)${NC}"
   fi
 fi
@@ -803,25 +803,25 @@ echo -e "  ${GREEN}✓${NC} $(_t macos.firstrun_done)"
 # already carries one (re-run, or the dashboard wizard got there first).
 MACOS_OAUTH_TOKEN_INPUT=""
 if service_auth_present; then
-  ok "A telepites mar hordoz auth kulcsot (.env / store/.claude-oauth-token)"
+  ok "$(_t inst.u057)"
 else
   echo ""
-  echo -e "  ${BOLD}Az ugynokok kulon hitelesitot igenyelnek.${NC}"
-  echo -e "  ${DIM}A fenti bejelentkezes a Te termnaljadnak szol (Keychain);${NC}"
-  echo -e "  ${DIM}a hatterszolgaltatasok ahhoz nem ferenek hozza.${NC}"
-  echo -e "  ${BOLD}1.${NC} Futtasd egy terminalban: ${BLUE}claude setup-token${NC}"
-  echo -e "  ${BOLD}2.${NC} Masold ide a kiirt tokent (Enter = kihagyas):"
+  echo -e "$(_t inst.u259)"
+  echo -e "$(_t inst.u260)"
+  echo -e "$(_t inst.u261)"
+  echo -e "$(_t inst.u262)"
+  echo -e "$(_t inst.u263)"
   _secret_echo_off
   read -rp "  OAuth token: " MACOS_OAUTH_TOKEN_INPUT
   _secret_echo_on
   if [ -n "$MACOS_OAUTH_TOKEN_INPUT" ]; then
     if printf '%s' "$MACOS_OAUTH_TOKEN_INPUT" | grep -Eq '^sk-ant-oat01-[A-Za-z0-9_-]{40,}$'; then
-      ok "Token formailag rendben, elmentjuk a szolgaltatasoknak"
+      ok "$(_t inst.u264)"
     else
-      warn "A beirt ertek nem setup-token alaku (sk-ant-oat01-...). Elmentjuk, de ellenorizd."
+      warn "$(_t inst.u265)"
     fi
   else
-    warn "Token nem lett megadva -- az ugynokok igy nem fognak elindulni."
+    warn "$(_t inst.u266)"
   fi
 fi
 
@@ -851,9 +851,9 @@ if [ "$CLAUDE_PROBE_EXIT" -eq 0 ] && [ -n "$CLAUDE_PROBE_OUT" ]; then
   echo -e "  ${GREEN}✓${NC} $(_t macos.headless_ok)"
 else
   warn "$(_t macos.headless_fail)"
-  echo -e "    ${DIM}Kimenet: ${CLAUDE_PROBE_OUT:-<ures>}${NC}"
-  echo -e "    ${DIM}Tipikus okok: ebben a terminálban nincs Claude-bejelentkezés (pl. SSH-n át), hálózati probléma, régi claude CLI.${NC}"
-  echo -e "    ${DIM}Javítás, ha ebből a terminálból használod a claude-ot (pl. a párosításhoz): \`claude /login\` -> \`claude --print \"ping\"\` újra.${NC}"
+  echo -e "$(_t inst.u083)"
+  echo -e "$(_t inst.u267)"
+  echo -e "$(_t inst.u268)"
 fi
 
 INSTALL_STEP="personal-info"
@@ -887,7 +887,7 @@ elif [ "$PROVIDER_CHOICE" = "4" ] || [ "$PROVIDER_CHOICE" = "gromzo" ]; then
 else
   CHANNEL_PROVIDER="telegram"
 fi
-echo -e "  ${GREEN}✓${NC} Csatorna: $CHANNEL_PROVIDER"
+echo -e "$(_t inst.u269)"
 
 # INSTTOKEN807: probe the freshly entered bot token BEFORE anything is written.
 # Warn-only (advisory), for two hard reasons: a network hiccup must not block
@@ -904,24 +904,24 @@ probe_telegram_token() {
   case "$_ptt_me" in
     *'"ok":true'*) : ;;
     *'"ok":false'*)
-      warn "A megadott bot token ERVENYTELEN (a Telegram getMe elutasitotta)."
-      echo -e "    ${DIM}Ellenorizd a @BotFather-tol kapott tokent. A telepites folytatodik, de a bot ezzel a tokennel nem fog valaszolni.${NC}"
+      warn "$(_t inst.u097)"
+      echo -e "$(_t inst.u096)"
       return 0 ;;
     *) return 0 ;;
   esac
   _ptt_wh="$(curl -s --max-time 8 "https://api.telegram.org/bot${_ptt_t}/getWebhookInfo" 2>/dev/null)" || return 0
   case "$_ptt_wh" in
     *'"url":"http'*)
-      warn "A bot token ervenyes, de a bot WEBHOOKRA van kotve -- a Marveen poller igy nem tud ra csatlakozni."
-      echo -e "    ${DIM}Teendo: nyisd meg bongeszoben: https://api.telegram.org/bot<A-TOKENED>/deleteWebhook${NC}"
-      echo -e "    ${DIM}vagy keszits uj botot a @BotFather-nel, es futtasd ujra a telepitot azzal.${NC}"
+      warn "$(_t inst.u098)"
+      echo -e "$(_t inst.u099)"
+      echo -e "$(_t inst.u100)"
       return 0 ;;
   esac
   _ptt_up="$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "https://api.telegram.org/bot${_ptt_t}/getUpdates?timeout=0&limit=1" 2>/dev/null)" || return 0
   if [ "$_ptt_up" = "409" ]; then
-    warn "A bot token ervenyes, de egy MASIK futo rendszer mar hasznalja (Telegram 409 Conflict)."
-    echo -e "    ${DIM}Egy tokent egyszerre csak egy telepites hasznalhat. Teendo: allitsd le a korabbi telepitest,${NC}"
-    echo -e "    ${DIM}vagy keszits uj botot a @BotFather-nel, es futtasd ujra a telepitot az uj tokennel.${NC}"
+    warn "$(_t inst.u270)"
+    echo -e "$(_t inst.u271)"
+    echo -e "$(_t inst.u272)"
   fi
   return 0
 }
@@ -935,11 +935,11 @@ OPERATOR_DISCORD_USER_ID=""
 
 if [ "$CHANNEL_PROVIDER" = "telegram" ]; then
   echo ""
-  echo -e "${DIM}  Az AI asszisztensed Telegramon kommunikal veled.${NC}"
-  echo -e "${DIM}  1. Nyisd meg a @BotFather-t a Telegramban${NC}"
-  echo -e "${DIM}  2. Ird be: /newbot${NC}"
-  echo -e "${DIM}  3. Adj nevet a botodnak${NC}"
-  echo -e "${DIM}  4. Masold ide a kapott tokent:${NC}"
+  echo -e "$(_t inst.u103)"
+  echo -e "$(_t inst.u104)"
+  echo -e "$(_t inst.u105)"
+  echo -e "$(_t inst.u106)"
+  echo -e "$(_t inst.u107)"
   echo ""
   _secret_echo_off
   read -rp "$(_t prompt_telegram_token)" BOT_TOKEN
@@ -947,21 +947,21 @@ if [ "$CHANNEL_PROVIDER" = "telegram" ]; then
   probe_telegram_token "$BOT_TOKEN"
 elif [ "$CHANNEL_PROVIDER" = "discord" ]; then
   echo ""
-  echo -e "${DIM}  Az AI asszisztensed Discordon kommunikal veled.${NC}"
-  echo -e "${DIM}  1. Hozz letre egy alkalmazast: discord.com/developers/applications${NC}"
-  echo -e "${DIM}  2. Bot fulon: Add Bot, majd masold ki a Tokent${NC}"
+  echo -e "$(_t inst.u108)"
+  echo -e "$(_t inst.u109)"
+  echo -e "$(_t inst.u405)"
   echo -e "${DIM}  3. Privileged Gateway Intents: kapcsold be a MESSAGE CONTENT INTENT-et${NC}"
-  echo -e "${DIM}  4. OAuth2 > URL Generator: bot scope, majd hivd meg a szerveredre${NC}"
-  echo -e "${DIM}  5. Masold ki a csatorna ID-jet (Developer Mode > jobb klikk > Copy Channel ID)${NC}"
-  echo -e "${DIM}  6. Sajat (operator) user ID: jobb klikk a nevedre > Copy User ID${NC}"
+  echo -e "$(_t inst.u406)"
+  echo -e "$(_t inst.u407)"
+  echo -e "$(_t inst.u408)"
   echo ""
   _secret_echo_off
   read -rp "$(_t prompt_discord_bot_token)" DISCORD_BOT_TOKEN
   _secret_echo_on
   read -rp "$(_t prompt_discord_channel_id)" DISCORD_CHANNEL_ID
   echo ""
-  echo -e "${DIM}  Az operator user ID-re a parositashoz kell: amikor egy uj felhasznalo${NC}"
-  echo -e "${DIM}  DM-et ir a botnak, a bot ezen az ID-n ertesit teged jovahagyasert.${NC}"
+  echo -e "$(_t inst.u110)"
+  echo -e "$(_t inst.u111)"
   read -rp "$(_t prompt_discord_user_id)" OPERATOR_DISCORD_USER_ID
 
   # A previously written managed allowlist (a slack/teams install writes one)
@@ -987,10 +987,10 @@ elif [ "$CHANNEL_PROVIDER" = "discord" ]; then
       # write goes through a fresh mkstemp file and os.replace.
       if managed_write "$MANAGED_FILE" --add-plugin discord@claude-plugins-official
       then
-        echo -e "  ${GREEN}✓${NC} Discord engedelyezve a managed-settings allowlistben"
+        echo -e "$(_t inst.u273)"
       else
-        echo -e "  ${RED}✗${NC} A managed-settings.json nem volt biztonsagosan frissitheto -- a fajl ERINTETLEN maradt."
-        echo -e "  ${DIM}Kezi potlas (root): add az allowedChannelPlugins tombhoz:${NC}"
+        echo -e "$(_t inst.u274)"
+        echo -e "$(_t inst.u275)"
         echo -e "  ${DIM}  {\"plugin\":\"discord\",\"marketplace\":\"claude-plugins-official\"}${NC}"
       fi
     fi
@@ -998,12 +998,12 @@ elif [ "$CHANNEL_PROVIDER" = "discord" ]; then
 elif [ "$CHANNEL_PROVIDER" = "gromzo" ]; then
   # GROMZONOPROVIDER1108: no bot, no token: the Gromzo channel is connected later from the Marveen Bridge.
   echo ""
-  echo -e "${DIM}  Az AI asszisztensed a Gromzo alkalmazason at kommunikal veled; bot-token nem kell.${NC}"
-  echo -e "${DIM}  A Gromzot a Marveen Bridge-ben kotod be a telepites utan.${NC}"
+  echo -e "$(_t inst.u118)"
+  echo -e "$(_t inst.u119)"
 else
   echo ""
-  echo -e "${DIM}  Az AI asszisztensed Slack-en kommunikal veled.${NC}"
-  echo -e "${DIM}  1. Hozz letre egy Slack App-ot: api.slack.com/apps${NC}"
+  echo -e "$(_t inst.u120)"
+  echo -e "$(_t inst.u121)"
   echo -e "${DIM}  2. Engedeld a Socket Mode-ot${NC}"
   echo -e "${DIM}  3. OAuth & Permissions > Bot Token Scopes:${NC}"
   echo -e "${DIM}     app_mentions:read, channels:history, channels:join,${NC}"
@@ -1011,7 +1011,7 @@ else
   echo -e "${DIM}     groups:history, im:history, reactions:write, users:read${NC}"
   echo -e "${DIM}  4. Event Subscriptions > Bot Events:${NC}"
   echo -e "${DIM}     app_mention, message.channels, message.groups, message.im${NC}"
-  echo -e "${DIM}  5. Installald a workspace-be${NC}"
+  echo -e "$(_t inst.u122)"
   echo ""
   _secret_echo_off
   read -rp "$(_t prompt_slack_bot_token)" SLACK_BOT_TOKEN
@@ -1057,8 +1057,8 @@ else
       then
         echo -e "  ${GREEN}✓${NC} $(_t macos.managed_updated)"
       else
-        echo -e "  ${RED}✗${NC} A managed-settings.json nem volt biztonsagosan frissitheto -- a fajl ERINTETLEN maradt."
-        echo -e "  ${DIM}Kezi potlas (root): add az allowedChannelPlugins tombhoz a hianyzo bejegyzeseket:${NC}"
+        echo -e "$(_t inst.u274)"
+        echo -e "$(_t inst.u276)"
         echo -e "  ${DIM}  $REQUIRED_JSON${NC}"
       fi
     else
@@ -1086,7 +1086,7 @@ else
     then
       echo -e "  ${GREEN}✓${NC} $(_t macos.managed_created)"
     else
-      echo -e "  ${RED}✗${NC} A managed-settings.json letrehozasa nem sikerult -- kezi potlas (root):"
+      echo -e "$(_t inst.u277)"
       echo -e "  ${DIM}  echo '$REQUIRED_JSON' > \"$MANAGED_FILE\"${NC}"
     fi
   fi
@@ -1107,18 +1107,18 @@ MANAGED_DIR="/Library/Application Support/ClaudeCode"
 MANAGED_FILE="$MANAGED_DIR/managed-settings.json"
 managed_dir_repair "$MANAGED_DIR" # MANAGEDUMASK1119: before managed_has, which reads as the user
 if managed_has "$MANAGED_FILE" --channels; then
-  echo "  channelsEnabled: mar be van kapcsolva ($MANAGED_FILE)"
+  echo "$(_t inst.u438)"
   CHANNELS_GATE_STATE="ok"
 else
   managed_settings_notice
   echo -e "  Managed-settings channel-kapu ellenorzese..."
   # explicit 0755, same as the Slack create above (8628c640)
   if /usr/bin/sudo /bin/mkdir -p -m 0755 "$MANAGED_DIR" 2>/dev/null && managed_write "$MANAGED_FILE" --create --channels-enabled; then
-    echo "  channelsEnabled=true beallitva a managed-settings-ben ($MANAGED_FILE)"
-    echo "    (a bejovo channel-uzenetek team/enterprise orgnal is celba ernek; restart utan lep eletbe.)"
+    echo "$(_t inst.u439)"
+    echo "$(_t inst.u278)"
     CHANNELS_GATE_STATE="ok"
   else
-    echo "  ! channelsEnabled: a managed-settings frissitese sikertelen (a zaro osszegzes mondja a kezi lepest)."
+    echo "$(_t inst.u279)"
   fi
 fi
 
@@ -1182,7 +1182,7 @@ resolve_service_node() {
   prefix="$(brew --prefix node@22 2>/dev/null || true)"
 
   if { [ -z "$prefix" ] || [ ! -x "$prefix/bin/node" ]; } && command -v brew &>/dev/null; then
-    echo -e "  ${ORANGE}node@22 telepitese a launchd szolgaltatasokhoz (ABI-stabil better-sqlite3)...${NC}"
+    echo -e "$(_t inst.u280)"
     brew install node@22 || true
     prefix="$(brew --prefix node@22 2>/dev/null || true)"
   fi
@@ -1193,7 +1193,7 @@ resolve_service_node() {
     # Last-resort fallback: node@22 could not be installed (e.g. no brew). The
     # services may still break on an ABI-incompatible node -- warn loudly.
     NODE_PATH="$(which node)"
-    echo -e "  ${RED}Figyelem:${NC} node@22 nem elerheto, a szolgaltatasok ${NODE_PATH}-ra allnak. ABI-hiba eseten telepitsd: brew install node@22"
+    echo -e "$(_t inst.u281)"
   fi
 
   NODE_BIN_DIR="$(dirname "$NODE_PATH")"
@@ -1206,14 +1206,14 @@ INSTALL_STEP="bun-install"
 case "$CHANNEL_PROVIDER" in
   telegram|discord)
     if command -v bun &>/dev/null; then
-      ok "bun mar telepitve: $(bun --version)"
+      ok "$(_t inst.u410)"
     else
       echo -e "  ${ORANGE}$(_t macos.installing_bun)${NC}"
       _install_bun
     fi
     ;;
   *)
-    ok "Bun nem kell (${CHANNEL_PROVIDER}: a csatorna Node-on fut)"
+    ok "$(_t inst.u124)"
     ;;
 esac
 
@@ -1242,12 +1242,12 @@ elif PATH="$NODE_BIN_DIR:$PATH" npm install --loglevel warn; then
   git -C "$INSTALL_DIR" checkout -q -- package-lock.json 2>/dev/null || true
 else
   _NPM_OK=0
-  echo -e "  ${DIM}--- npm ci kimenet ---${NC}"
+  echo -e "$(_t inst.u125)"
   cat "$_NPM_CI_LOG" >&2
 fi
 rm -f "$_NPM_CI_LOG"
 if [ "$_NPM_OK" != 1 ] || ! PATH="$NODE_BIN_DIR:$PATH" npm rebuild better-sqlite3 --build-from-source; then
-  fail "npm install sikertelen. Ellenorizd a hibauzeneteket fentebb."
+  fail "$(_t inst.u282)"
 fi
 unset _NPM_OK
 ok "$(_t macos.npm_done)"
@@ -1260,7 +1260,7 @@ echo -e "$(_t macos.building)"
 # (a node bottle linked against a simdjson dylib that a later brew upgrade
 # removed aborts in dyld, and the install died here with node@22 present).
 if ! PATH="$NODE_BIN_DIR:$PATH" npm run build --loglevel warn; then
-  fail "TypeScript forditas sikertelen. Ellenorizd a hibauzeneteket fentebb."
+  fail "$(_t inst.u128)"
 fi
 ok "$(_t macos.ts_built)"
 
@@ -1394,7 +1394,7 @@ if [ -n "${MACOS_OAUTH_TOKEN_INPUT:-}" ]; then
   chmod 600 "$INSTALL_DIR/.env"
   if printf '%s' "$MACOS_OAUTH_TOKEN_INPUT" | grep -Eq '^sk-ant-oat01-[A-Za-z0-9_-]{40,}$'; then
     (umask 077 && printf '%s' "$MACOS_OAUTH_TOKEN_INPUT" > "$INSTALL_DIR/store/.claude-oauth-token")
-    ok "Fleet setup-token eltarolva (store/.claude-oauth-token) -- per-agent izolacio aktiv"
+    ok "$(_t inst.u413)"
     # Point the MAIN agent at an isolated config dir too, not just the
     # sub-agents. Without this the main bot keeps the shared ~/.claude and
     # authenticates from whatever refreshes that root -- the ROTATING macOS
@@ -1438,7 +1438,7 @@ else
   # with it. Without a private dir the probe is skipped and the state is UNKNOWN (said below).
   _probe_cfg="$(mktemp -d 2>/dev/null)" || _probe_cfg=""
   if [ -z "$_probe_cfg" ]; then
-    warn "Az auth-proba kimarad: nem tudtam privat ideiglenes konyvtarat letrehozni (mktemp -d)."
+    warn "$(_t inst.u132)"
     INSTALL_AUTH_STATE="UNKNOWN"
   else
     # A 401 here is the VERDICT this gate exists to report, not an installer
@@ -1467,18 +1467,18 @@ unset _svc_token _svc_apikey
 
 case "$INSTALL_AUTH_STATE" in
   OK)
-    ok "Auth ellenorizve a SZOLGALTATASOK utjan (izolalt konfig + a unitok hitelesitoje)"
+    ok "$(_t inst.u133)"
     ;;
   UNKNOWN)
-    warn "Az auth-ot NEM tudtam ellenorizni (nincs futtathato claude vagy nincs halozat)."
-    echo -e "    ${DIM}A telepites folytatodik, de az ugynokok indulasa nincs igazolva.${NC}"
+    warn "$(_t inst.u134)"
+    echo -e "$(_t inst.u135)"
     ;;
   *)
-    warn "AZ UGYNOKOK IGY NEM FOGNAK ELINDULNI: a telepites nem hordoz mukodo auth kulcsot."
-    echo -e "    ${DIM}A szolgaltatasok CSAK ezt a ket helyet olvassak:${NC}"
-    echo -e "    ${DIM}  - $INSTALL_DIR/.env  (CLAUDE_CODE_OAUTH_TOKEN vagy ANTHROPIC_API_KEY)${NC}"
+    warn "$(_t inst.u137)"
+    echo -e "$(_t inst.u138)"
+    echo -e "$(_t inst.u414)"
     echo -e "    ${DIM}  - $INSTALL_DIR/store/.claude-oauth-token${NC}"
-    echo -e "    ${DIM}A Keychain-bejelentkezes (claude auth login) ehhez NEM eleg.${NC}"
+    echo -e "$(_t inst.u283)"
     echo -e "    ${BOLD}Javitas most: ${BLUE}bash \"$INSTALL_DIR/scripts/auth.sh\"${NC}"
     ;;
 esac
@@ -1499,7 +1499,7 @@ if [ -f "$INSTALL_DIR/templates/CLAUDE.md.template" ]; then
     || fail "CLAUDE.md could not be rendered from its template; nothing was written"
   echo -e "  ${GREEN}✓${NC} $(_t macos.claude_md_generated)"
 else
-  echo -e "  ${ORANGE}⚠${NC} CLAUDE.md.template nem talalhato, CLAUDE.md nem generalhato"
+  echo -e "$(_t inst.u284)"
 fi
 
 # Generate SOUL.md from template (personality definition for the main agent).
@@ -1510,7 +1510,7 @@ if [ -f "$INSTALL_DIR/templates/SOUL.md.template" ] && [ ! -f "$INSTALL_DIR/SOUL
     || fail "SOUL.md could not be rendered from its template; nothing was written"
   echo -e "  ${GREEN}✓${NC} $(_t macos.soul_md_generated)"
 elif [ ! -f "$INSTALL_DIR/templates/SOUL.md.template" ] && [ ! -f "$INSTALL_DIR/SOUL.md" ]; then
-  echo -e "  ${ORANGE}⚠${NC} SOUL.md.template nem talalhato, SOUL.md nem generalhato"
+  echo -e "$(_t inst.u440)"
 fi
 
 # Scaffold default scheduled tasks into ~/.claude/scheduled-tasks/. Templates
@@ -1542,7 +1542,7 @@ if [ -d "$SCHED_TPL_DIR" ]; then
       done
     done
     INSTALL_SCHED_REGISTER="${INSTALL_SCHED_REGISTER:-} $task_name"
-    echo -e "  ${GREEN}✓${NC} Utemezett feladat scaffoldolva: $task_name"
+    echo -e "$(_t inst.u285)"
   done
 fi
 
@@ -1601,7 +1601,7 @@ fi
 # GROMZONOPROVIDER1108: on gromzo there is no channel plugin to install here (the Bridge's Gromzo step brings it).
 if [ "$CHANNEL_PROVIDER" = "gromzo" ]; then
   PLUGIN_ID=""
-  ok "Gromzo: a csatorna-plugint a Bridge Gromzo-lepese hozza (itt nincs mit telepiteni)"
+  ok "$(_t inst.u149)"
 elif [ "$CHANNEL_PROVIDER" = "telegram" ]; then
   PLUGIN_MARKETPLACE="anthropics/claude-plugins-official"
   PLUGIN_ID="telegram@claude-plugins-official"
@@ -1619,17 +1619,17 @@ fi
 if [ -z "$PLUGIN_ID" ]; then
   :
 else
-echo -e "  ${CHANNEL_PROVIDER} plugin telepites..."
+echo -e "$(_t inst.u150)"
 claude plugin marketplace add "$PLUGIN_MARKETPLACE" 2>/dev/null || true
 if claude plugin install "$PLUGIN_ID" 2>/dev/null; then
-  ok "${CHANNEL_PROVIDER} plugin telepitve"
+  ok "$(_t inst.u151)"
 else
   echo -e "  ${ORANGE}$(_t macos.plugin_retry)${NC}"
   sleep 2
   if claude plugin install "$PLUGIN_ID" 2>/dev/null; then
-    ok "${CHANNEL_PROVIDER} plugin telepitve (masodik probalkozassal)"
+    ok "$(_t inst.u286)"
   else
-    echo -e "  ${RED}✗${NC} ${CHANNEL_PROVIDER} plugin telepites sikertelen."
+    echo -e "$(_t inst.u154)"
     echo -e "  ${BOLD}$(_t macos.plugin_manual_hint)${NC}"
     echo -e "  ${BLUE}claude plugin install ${PLUGIN_ID}${NC}"
     echo ""
@@ -1882,21 +1882,21 @@ install_whisper() {
 
   if [ "$(uname -m)" = "arm64" ] && command -v pipx &>/dev/null; then
     if pipx install mlx-whisper; then
-      echo -e "  ${GREEN}✓${NC} mlx-whisper telepítve"
+      echo -e "$(_t inst.u287)"
       return 0
     fi
   fi
 
   if command -v pipx &>/dev/null; then
     if pipx install openai-whisper; then
-      echo -e "  ${GREEN}✓${NC} openai-whisper telepítve (pipx)"
+      echo -e "$(_t inst.u288)"
       return 0
     fi
   fi
 
   if command -v brew &>/dev/null; then
     if brew install openai-whisper; then
-      echo -e "  ${GREEN}✓${NC} openai-whisper telepítve (brew)"
+      echo -e "$(_t inst.u289)"
       return 0
     fi
   fi
@@ -1945,7 +1945,7 @@ _go_version_ok() {
 if _go_version_ok; then
   echo -e "  ${GREEN}✓${NC} $(go version | grep -oE 'go[0-9]+\.[0-9.]+')"
 else
-  echo -e "  ${ORANGE}!${NC} Go >= 1.25 szukseges -- telepites (brew install go)..."
+  echo -e "$(_t inst.u290)"
   if command -v brew &>/dev/null; then
     # set -e + trap ERR van eletben: brew bukasa NE allitsa le a telepitest,
     # csak hagyja ki bumblebee-t (a _go_version_ok ujra-ellenoriz lentebb).
@@ -1953,35 +1953,35 @@ else
       # Frissitjuk a PATH-ot az uj Go binary-re
       export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
     else
-      echo -e "  ${ORANGE}!${NC} Go telepites sikertelen -- bumblebee kihagyva."
+      echo -e "$(_t inst.u178)"
     fi
   else
-    echo -e "  ${RED}✗${NC} Homebrew nem elerheto; bumblebee nem telepitheto automatikusan."
-    echo -e "  ${DIM}  Kezzel: https://go.dev/dl (>= 1.25)${NC}"
+    echo -e "$(_t inst.u291)"
+    echo -e "$(_t inst.u292)"
   fi
 fi
 
 BUMBLEBEE_BIN="$HOME/.local/bin/bumblebee"
 if [ -x "$BUMBLEBEE_BIN" ]; then
-  echo -e "  ${GREEN}✓${NC} bumblebee mar telepitve ($BUMBLEBEE_BIN)"
+  echo -e "$(_t inst.u441)"
 elif _go_version_ok; then
-  echo -e "  bumblebee build forrasbol (github.com/perplexityai/bumblebee)..."
+  echo -e "$(_t inst.u423)"
   mkdir -p "$HOME/.local/bin"
   _BB_TMP=$(mktemp -d)
   if git clone -q --depth 1 --branch v0.1.2 https://github.com/perplexityai/bumblebee.git "$_BB_TMP" 2>/dev/null; then
     if (cd "$_BB_TMP" && go build -o "$BUMBLEBEE_BIN" ./cmd/bumblebee 2>/dev/null); then
       chmod +x "$BUMBLEBEE_BIN"
-      echo -e "  ${GREEN}✓${NC} bumblebee telepitve: $BUMBLEBEE_BIN"
+      echo -e "$(_t inst.u293)"
     else
-      echo -e "  ${ORANGE}!${NC} bumblebee build sikertelen -- a supply-chain scan kihagyja a binart."
-      echo -e "  ${DIM}  Kezzel: cd /tmp/bb && go build -o ~/.local/bin/bumblebee ./cmd/bumblebee${NC}"
+      echo -e "$(_t inst.u424)"
+      echo -e "$(_t inst.u425)"
     fi
   else
-    echo -e "  ${ORANGE}!${NC} bumblebee clone sikertelen (halozat?) -- kihagyva."
+    echo -e "$(_t inst.u181)"
   fi
   rm -rf "$_BB_TMP"
 else
-  echo -e "  ${ORANGE}!${NC} Go nem elerheto -- bumblebee kihagyva. A supply-chain scan atlepve."
+  echo -e "$(_t inst.u182)"
   echo -e "  ${DIM}  Kezzel: brew install go && git clone https://github.com/perplexityai/bumblebee /tmp/bb && (cd /tmp/bb && go build -o ~/.local/bin/bumblebee ./cmd/bumblebee)${NC}"
 fi
 
@@ -2106,16 +2106,16 @@ echo -e "  ${GREEN}✓${NC} $(_t macos.launchagents_created)"
 # the closing summary repeats it word for word (#1871): whoever reads only the
 # end of the run must get the same commands as the mid-run block.
 print_services_remedy() {
-  echo -e "    ${BOLD}Javítás most:${NC}"
+  echo -e "$(_t inst.u294)"
   # kickstart alone cannot start a unit that was never REGISTERED in the gui
   # domain -- and that is exactly the state this fires in most often (an
   # SSH-driven install cannot bootstrap into gui/$UID; measured live, rc=5 EIO).
   # The remedy the user runs from a GUI terminal must be state-agnostic:
   # bootstrap first (registers + RunAtLoad-starts; errors harmlessly if already
   # registered), then kickstart (covers the registered-but-dead state).
-  echo -e "    ${BLUE}launchctl bootstrap gui/$(id -u) \"\$HOME/Library/LaunchAgents/${DASHBOARD_PLIST}.plist\" 2>/dev/null; launchctl kickstart -p gui/$(id -u)/${DASHBOARD_PLIST}${NC}"
-  echo -e "    ${BLUE}launchctl bootstrap gui/$(id -u) \"\$HOME/Library/LaunchAgents/${CHANNELS_PLIST}.plist\" 2>/dev/null; launchctl kickstart -p gui/$(id -u)/${CHANNELS_PLIST}${NC}"
-  echo -e "    ${DIM}Ellenőrzés: launchctl print gui/$(id -u)/${CHANNELS_PLIST} | grep -E 'state|pid'${NC}"
+  echo -e "$(_t inst.u295)"
+  echo -e "$(_t inst.u296)"
+  echo -e "$(_t inst.u297)"
 }
 
 # #1871: the outcome is kept, like INSTALL_AUTH_STATE / CHANNELS_GATE_STATE, so
@@ -2125,30 +2125,30 @@ DASHBOARD_PID="$(start_launchd_unit "$DASHBOARD_PLIST")"
 CHANNELS_PID="$(start_launchd_unit "$CHANNELS_PLIST")"
 if [ -n "$DASHBOARD_PID" ] && [ -n "$CHANNELS_PID" ]; then
   SERVICES_STATE="ok"
-  echo -e "  ${GREEN}✓${NC} Szolgaltatasok elinditva (dashboard pid $DASHBOARD_PID, channels pid $CHANNELS_PID)"
+  echo -e "$(_t inst.u298)"
 else
   SERVICES_STATE="down"
   # "nem igazolt", not "nem indultak el": this branch fires when EITHER pid is
   # missing, so the plural claim was false whenever one unit came up. It also
   # says only what was measured -- the verification did not succeed -- instead of
   # asserting a consequence nobody checked.
-  warn "A SZOLGALTATASOK INDULASA NEM IGAZOLT"
+  warn "$(_t inst.u299)"
   # `if` rather than `[ ... ] && echo`: when the unit DID come up the test
   # returns 1, the && list returns 1, and the ERR trap would abort right here --
   # the very defect this block reports on.
-  if [ -z "$DASHBOARD_PID" ]; then echo -e "    ${DIM}  - ${DASHBOARD_PLIST}: nem fut${NC}"; fi
-  if [ -z "$CHANNELS_PID" ]; then echo -e "    ${DIM}  - ${CHANNELS_PLIST}: nem fut${NC}"; fi
+  if [ -z "$DASHBOARD_PID" ]; then echo -e "$(_t inst.u300)"; fi
+  if [ -z "$CHANNELS_PID" ]; then echo -e "$(_t inst.u301)"; fi
   # Reassurance BEFORE the detail. Whoever is installing for the first time needs
   # three things from this screen, in this order: the install itself finished,
   # nothing is lost, and there is something to do about it.
-  echo -e "    A telepites befejezodott. Ami nem indult el, azt fent latod, es a lentiekkel elindithatod."
+  echo -e "$(_t inst.u302)"
   # The detail line states only the two things this code actually knows: it wrote
   # the plist files itself, and `launchctl print` reported no pid. It must NOT
   # claim the units were loaded: in start_launchd_unit the whole
   # bootstrap-or-load chain ends in `|| true`, and so does the kickstart, so no
   # return value is ever inspected. "Loaded but not started" was a diagnosis
   # nobody measured -- the same defect as the banner above it.
-  echo -e "    ${DIM}A unit-fajlok a helyukon vannak, de futo folyamatot nem talaltunk.${NC}"
+  echo -e "$(_t inst.u303)"
   print_services_remedy
 fi
 
@@ -2163,7 +2163,7 @@ HELPERS_DOWN=""
 note_helper_down() {
   HELPERS_DOWN="${HELPERS_DOWN}${HELPERS_DOWN:+ }$1"
   _nh_label="$("$INSTALL_DIR/scripts/$1.sh" --print-label 2>/dev/null | head -1)"
-  echo -e "    ${DIM}Javitas (a GUI-bejelentkezes egy terminaljabol):${NC}"
+  echo -e "$(_t inst.u304)"
   print_periodic_unit_remedy "$HOME/Library/LaunchAgents/${_nh_label}.plist" "$_nh_label"
 }
 
@@ -2182,9 +2182,9 @@ note_helper_down() {
 # it immediately. Non-fatal: a failed keepalive probe must not fail the install.
 if [ -x "$INSTALL_DIR/scripts/install-channel-keepalive-probe.sh" ]; then
   if "$INSTALL_DIR/scripts/install-channel-keepalive-probe.sh" --load >/dev/null 2>&1; then
-    ok "Keepalive-szonda telepitve (3 percenkent, hamis respawn ellen)"
+    ok "$(_t inst.u305)"
   else
-    warn "A keepalive-szonda NEM FUT (telepites vagy elso futas nem igazolt) -- nelkule a figyelo 45 perc csend utan ujrainditja az ep fo sessiont"
+    warn "$(_t inst.u306)"
     note_helper_down install-channel-keepalive-probe
   fi
 fi
@@ -2198,9 +2198,9 @@ fi
 # docs/disk-modal-guards.md). Non-fatal, like the probe above.
 if [ -x "$INSTALL_DIR/scripts/install-stuck-modal-guard.sh" ]; then
   if "$INSTALL_DIR/scripts/install-stuck-modal-guard.sh" --load >/dev/null 2>&1; then
-    ok "Beragadt-ablak or telepitve (percenkent; alapbol csak naploz, beavatkozni a STUCK_MODAL_MODE=act kapcsoloval fog)"
+    ok "$(_t inst.u307)"
   else
-    warn "A beragadt-ablak or NEM FUT (telepites vagy elso futas nem igazolt)"
+    warn "$(_t inst.u308)"
     note_helper_down install-stuck-modal-guard
   fi
 fi
@@ -2216,9 +2216,9 @@ fi
 # observer install must not fail the whole installation.
 if [ -x "$INSTALL_DIR/scripts/install-main-inbox-observer.sh" ]; then
   if "$INSTALL_DIR/scripts/install-main-inbox-observer.sh" --load >/dev/null 2>&1; then
-    ok "Fo-agens inbox-figyelo telepitve (5 percenkent, a dashboard folyamaton KIVUL)"
+    ok "$(_t inst.u309)"
   else
-    warn "Az inbox-figyelo NEM FUT (telepites vagy elso futas nem igazolt)"
+    warn "$(_t inst.u310)"
     note_helper_down install-main-inbox-observer
   fi
 fi
@@ -2228,19 +2228,19 @@ sleep 3
 echo ""
 echo -e "${BOLD}$(_t section_checks)${NC}"
 if { [ "$CHANNEL_PROVIDER" = "telegram" ] || [ "$CHANNEL_PROVIDER" = "discord" ]; } && ! command -v bun &>/dev/null; then
-  echo -e "  ${RED}✗${NC} Bun nem talalhato. A ${CHANNEL_PROVIDER} plugin nem fog mukodni."
+  echo -e "$(_t inst.u207)"
   echo -e "  ${BOLD}Javitas:${NC} curl -fsSL https://bun.sh/install | bash"
-  echo -e "  ${DIM}Utana: source ~/.zshrc && ./scripts/start.sh${NC}"
+  echo -e "$(_t inst.u442)"
 fi
 PLUGIN_CHECK_PATTERN="${CHANNEL_PROVIDER}"
 if [ "$CHANNEL_PROVIDER" = "gromzo" ]; then
-  ok "Gromzo: a csatorna-plugint a Bridge Gromzo-lepese ellenorzi"
+  ok "$(_t inst.u208)"
 elif ! claude plugin list 2>/dev/null | grep -q "$PLUGIN_CHECK_PATTERN"; then
-  echo -e "  ${RED}✗${NC} ${CHANNEL_PROVIDER} plugin nincs telepítve."
-  echo -e "  ${BOLD}Javitas:${NC} claude plugin install ${PLUGIN_ID}"
-  echo -e "  ${DIM}Utana: ./scripts/stop.sh && ./scripts/start.sh${NC}"
+  echo -e "$(_t inst.u311)"
+  echo -e "$(_t inst.u429)"
+  echo -e "$(_t inst.u312)"
 else
-  echo -e "  ${GREEN}✓${NC} ${CHANNEL_PROVIDER} plugin ellenorizve"
+  echo -e "$(_t inst.u313)"
 fi
 
 # Channel pairing flow (Telegram only; Slack uses OAuth / App install)
@@ -2259,9 +2259,9 @@ if [ "$CHANNEL_PROVIDER" = "telegram" ] && [ -n "$BOT_TOKEN" ]; then
   echo -e "${BOLD}$(_t macos.tg_pairing_title)${NC}"
   echo -e "${DIM}$(_t macos.tg_pairing_hint)${NC}"
   echo ""
-  echo -e "  ${BOLD}1.${NC} Nyisd meg a Telegram appot es irj a botodnak (barmit, pl. \"Szia\")"
-  echo -e "  ${BOLD}2.${NC} A bot kuld neked egy parosito kodot"
-  echo -e "  ${BOLD}3.${NC} Masold ide a kapott kodot:"
+  echo -e "$(_t inst.u217)"
+  echo -e "$(_t inst.u314)"
+  echo -e "$(_t inst.u219)"
   echo ""
   read -rp "$(_t prompt_pair_code)" PAIR_CODE
   if [ -n "$PAIR_CODE" ]; then
@@ -2295,22 +2295,22 @@ with open('$ACCESS_FILE', 'w') as f:
 " 2>/dev/null
         CHAT_ID="$PENDING_CHAT_ID"
         sed -i '' "s/^ALLOWED_CHAT_ID=.*/ALLOWED_CHAT_ID=${CHAT_ID}/" "$INSTALL_DIR/.env"
-        ok "Parositas sikeres! (chat ID: $PENDING_CHAT_ID)"
+        ok "$(_t inst.u222)"
         ok ".env ALLOWED_CHAT_ID frissitve"
-        ok "Policy: allowlist (csak te erheted el a botot)"
+        ok "$(_t inst.u223)"
       else
         # Fallback: try tmux send-keys approach
-        echo -e "  ${ORANGE}A kod nem talalhato az access.json-ban.${NC}"
-        echo -e "  ${DIM}Probald kesobb a terminalban: claude, majd /telegram:access pair $PAIR_CODE${NC}"
+        echo -e "$(_t inst.u315)"
+        echo -e "$(_t inst.u316)"
       fi
     else
       # INSTPAIRPATH930: a missing file used to skip the pairing in silence.
-      warn "access.json nem talalhato: $ACCESS_FILE"
-      echo -e "  ${DIM}Bizonyosodj meg rola, hogy a bot futott amikor uzeneteket kuldtel neki.${NC}"
+      warn "$(_t inst.u220)"
+      echo -e "$(_t inst.u221)"
     fi
   else
     echo -e "  ${DIM}$(_t macos.pairing_later)${NC}"
-    echo -e "  ${DIM}Futtasd: claude, majd /telegram:access pair AKOD${NC}"
+    echo -e "$(_t inst.u229)"
   fi
 fi
 
@@ -2339,14 +2339,14 @@ if [ "$CHANNEL_PROVIDER" = "telegram" ] && [ "$CHAT_ID" = "0" ]; then
   echo ""
   echo -e "${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
   echo -e "${RED}$(_t warn_pair_missing)${NC}"
-  echo -e "${ORANGE}  Az ALLOWED_CHAT_ID=0 marad az .env-ben. A bot a beszelgetesre${NC}"
-  echo -e "${ORANGE}  valaszolni FOG (azt a parositas donti el), de a MAGATOL kuldott${NC}"
-  echo -e "${ORANGE}  uzenetek elmaradnak: napi naplo, uj agens udvozlese, riasztasok.${NC}"
+  echo -e "$(_t inst.u433)"
+  echo -e "$(_t inst.u232)"
+  echo -e "$(_t inst.u233)"
   echo ""
-  echo -e "  ${BOLD}Javitas:${NC}"
-  echo -e "  1. Irj a botodnak Telegramon (barmit)"
-  echo -e "  2. Masold a kapott parosito kodot"
-  echo -e "  3. Futtasd: ${BOLD}claude${NC}, majd ${BOLD}/telegram:access pair AKOD${NC}"
+  echo -e "$(_t inst.u234)"
+  echo -e "$(_t inst.u235)"
+  echo -e "$(_t inst.u236)"
+  echo -e "$(_t inst.u237)"
   echo -e "${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 fi
 
@@ -2385,11 +2385,11 @@ else
 fi
 echo -e "  ${BOLD}Telegram:${NC} $(_t telegram.write_hint)"
 if [ "${CHANNELS_GATE_STATE:-manual}" = "ok" ]; then
-  echo -e "  ${GREEN}✓${NC} Org-szintu channel-kapu: channelsEnabled=true a managed-settings-ben"
+  echo -e "$(_t inst.u443)"
 else
-  echo -e "  ${ORANGE}!${NC} Org-szintu channel-kapu NINCS beallitva (team/enterprise orgnal a bejovo uzenetek elakadnak)."
+  echo -e "$(_t inst.u317)"
   # MACROOTFROMCLONE1106: the key itself, not a clone script to run as root.
-  echo -e "    Kezi root-lepes: a ${BOLD}/Library/Application Support/ClaudeCode/managed-settings.json${NC} fajlba (rootkent szerkesztve) keruljon: ${BOLD}\"channelsEnabled\": true${NC}"
+  echo -e "$(_t inst.u318)"
 fi
 echo ""
 echo -e "  ${DIM}$(_t next_steps.title)${NC}"
@@ -2397,8 +2397,8 @@ echo -e "  ${DIM}$(_t next_steps.1)${NC}"
 echo -e "  ${DIM}$(_t next_steps.2)${NC}"
 echo -e "  ${DIM}$(_t next_steps.3)${NC}"
 echo ""
-echo -e "  ${DIM}Frissites: ./update.sh${NC}"
-echo -e "  ${DIM}Leallitas: ./scripts/stop.sh${NC}"
+echo -e "$(_t inst.u319)"
+echo -e "$(_t inst.u320)"
 echo ""
 echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 
@@ -2407,11 +2407,11 @@ echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━
 if [ "${INSTALL_AUTH_STATE:-UNKNOWN}" != "OK" ]; then
   echo ""
   if [ "${INSTALL_AUTH_STATE:-}" = "UNKNOWN" ]; then
-    echo -e "  ${ORANGE}! FIGYELEM: az auth-ot nem sikerult ellenoriznunk.${NC}"
+    echo -e "$(_t inst.u249)"
   else
-    echo -e "  ${RED}✗ AZ UGYNOKOK MEG NEM FOGNAK VALASZOLNI: hianyzik a mukodo auth kulcs.${NC}"
+    echo -e "$(_t inst.u251)"
   fi
-  echo -e "  ${BOLD}  Javitas: ${BLUE}bash \"$INSTALL_DIR/scripts/auth.sh\"${NC}${BOLD} majd ${BLUE}bash \"$INSTALL_DIR/scripts/channels.sh\" restart${NC}"
+  echo -e "$(_t inst.u436)"
   echo ""
 fi
 
@@ -2419,12 +2419,12 @@ fi
 # well, with its remedy, for whoever reads only the end of the run.
 if [ -n "${HELPERS_DOWN:-}" ]; then
   echo ""
-  echo -e "  ${ORANGE}! SEGED-JOBOK, AMELYEK NEM FUTNAK:${NC}"
+  echo -e "$(_t inst.u321)"
   for _h in $HELPERS_DOWN; do
     _hl="$("$INSTALL_DIR/scripts/$_h.sh" --print-label 2>/dev/null | head -1)"
-    echo -e "    ${DIM}  - ${_hl}: nem fut${NC}"
+    echo -e "$(_t inst.u322)"
   done
-  echo -e "    A launchd ezeket csak egy GUI-bejelentkezesen belul futtatja. Javitas, a GUI-bejelentkezes egy terminaljabol:"
+  echo -e "$(_t inst.u323)"
   for _h in $HELPERS_DOWN; do
     _hl="$("$INSTALL_DIR/scripts/$_h.sh" --print-label 2>/dev/null | head -1)"
     print_periodic_unit_remedy "$HOME/Library/LaunchAgents/${_hl}.plist" "$_hl"
@@ -2441,9 +2441,9 @@ fi
 # before finishing" on the customer's screen.
 if [ "${SERVICES_STATE:-unknown}" = "down" ]; then
   echo ""
-  echo -e "  ${RED}✗ A SZOLGÁLTATÁSOK NEM FUTNAK:${NC}"
-  if [ -z "${DASHBOARD_PID:-}" ]; then echo -e "    ${DIM}  - ${DASHBOARD_PLIST}: nem fut${NC}"; fi
-  if [ -z "${CHANNELS_PID:-}" ]; then echo -e "    ${DIM}  - ${CHANNELS_PLIST}: nem fut${NC}"; fi
+  echo -e "$(_t inst.u324)"
+  if [ -z "${DASHBOARD_PID:-}" ]; then echo -e "$(_t inst.u300)"; fi
+  if [ -z "${CHANNELS_PID:-}" ]; then echo -e "$(_t inst.u301)"; fi
   print_services_remedy
   echo ""
   if [ "${MARVEEN_JSON_PROGRESS:-0}" != "1" ]; then

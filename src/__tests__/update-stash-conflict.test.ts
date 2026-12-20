@@ -18,6 +18,16 @@ const UPDATE = readFileSync(join(__dirname, '..', '..', 'update.sh'), 'utf-8')
 const SANDBOX = mkdtempSync(join(tmpdir(), 'upd-stashconf-'))
 afterAll(() => { rmSync(SANDBOX, { recursive: true, force: true }) })
 
+// LANGDEHARD1220: update.sh's console messages moved into its `_u` language table. The block sliced out of update.sh
+// has no `_u`, so the harness gets the table sliced from the same text and pins Hungarian.
+function uTable(): string {
+  const start = UPDATE.indexOf('\n_u() {')
+  expect(start, '_u table not found in update.sh').toBeGreaterThan(-1)
+  const end = UPDATE.indexOf('\n}\n', start)
+  expect(end, '_u table end not found').toBeGreaterThan(start)
+  return `UPD_LANG=hu\n${UPDATE.slice(start + 1, end + 3)}`
+}
+
 // From the first state variable through the settings gate: pop_auto_stash,
 // restore_stash_before_exit, add_update_warn, settings_json_valid, settings_json_gate.
 function stashBlock(): string {
@@ -73,6 +83,7 @@ function runBlock(dir: string, tail: string) {
   const script = [
     "RED=''; NC=''",
     'RESULT_STATUS=success; RESULT_MSG=""',
+    uTable(),
     stashBlock(),
     'STASHED_AUTO=1',
     tail,
@@ -247,7 +258,10 @@ describe('update.sh: the settings.json gate before the restart (ANETTUPDATESTASH
   })
 
   it('the gate runs on the main path after the final pop, before the finalizer is launched', () => {
-    const pop = UPDATE.indexOf('  echo -e "  Auto-stash visszaallitasa..."')
+    // LANGDEHARD1220: the "Auto-stash visszaallitasa..." text moved into the _u table (hu:upd.u448); the final pop
+    // is the call site that prints it.
+    expect(UPDATE).toContain('hu:upd.u448) echo "  Auto-stash visszaallitasa..." ;;')
+    const pop = UPDATE.indexOf('  echo -e "$(_u upd.u448)"')
     const gate = UPDATE.indexOf('\nsettings_json_gate\n')
     const launch = UPDATE.indexOf('FINALIZE_LAUNCHED=1\n')
     expect(pop).toBeGreaterThan(-1)

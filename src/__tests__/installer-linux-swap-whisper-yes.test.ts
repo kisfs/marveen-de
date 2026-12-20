@@ -22,6 +22,10 @@ function block(startMarker: string, endMarker: string): string {
   return SRC.slice(start, end + endMarker.length)
 }
 
+// The skip messages moved into the language table (LANGDEHARD1220), so they follow the prompt language.
+const SWAP_SKIPPED = { hu: 'Swap kihagyva', en: 'Swap skipped' } as const
+const WHISPER_SKIPPED = { hu: 'Kihagyva. Kesobb', en: 'Skipped. Later' } as const
+
 // The RAM check: low RAM (1 GB) and no swap, so the swap prompt is asked.
 const SWAP_BLOCK = block('# RAM check: npm build can fail on low-memory instances', '\nfi\n')
 const SWAP_STUBS = [
@@ -66,13 +70,13 @@ describe('install-linux.sh: the swap prompt accepts the answer of the prompt lan
   ] as const)('%j (%s) creates the swap file', (answer, lang) => {
     const out = run(SWAP_BLOCK, SWAP_STUBS, answer, lang)
     expect(out).toContain('SUDO fallocate -l 2G /swapfile')
-    expect(out).not.toContain('Swap kihagyva')
+    expect(out).not.toContain(SWAP_SKIPPED[lang])
   })
 
   it('English "n" skips it', () => {
     const out = run(SWAP_BLOCK, SWAP_STUBS, 'n', 'en')
     expect(out).not.toContain('SUDO fallocate')
-    expect(out).toContain('Swap kihagyva')
+    expect(out).toContain(SWAP_SKIPPED.en)
   })
 })
 
@@ -90,6 +94,6 @@ describe('install-linux.sh: the Whisper prompt accepts the answer of the prompt 
   it('English "n" skips it', () => {
     const out = run(WHISPER_BLOCK, WHISPER_STUBS, 'n', 'en')
     expect(out).not.toContain('PIPX')
-    expect(out).toContain('Kihagyva')
+    expect(out).toContain(WHISPER_SKIPPED.en)
   })
 })

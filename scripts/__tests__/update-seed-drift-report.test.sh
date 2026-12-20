@@ -35,6 +35,9 @@ harness="$TMP/harness.sh"
 {
     echo 'set -uo pipefail'
     echo 'YELLOW=""; NC=""; GREEN=""'
+    # LANGDEHARD1220: update.sh's messages moved into the _u table; give the harness the real _u, pinned to Hungarian
+    echo 'UPD_LANG=hu'
+    sed -n '/^_u()/,/^}/p' "$ROOT/update.sh"
     echo 'SEED_REFRESH_UPDATED=0; SEED_REFRESH_KEPT=0; SEED_REFRESH_DRIFT=0; SCHED_REVIEW_NAMES=""'
     echo "source '$ROOT/scripts/lib/seed-refresh.sh'"
     echo 'sched_task_verified_ok() { return 2; }'
@@ -126,6 +129,9 @@ summary_harness="$TMP/summary.sh"
 {
     echo 'set -uo pipefail'
     echo 'GREEN=""; YELLOW=""; NC=""; ORANGE=""; SCHED_REVIEW_NAMES=""'
+    # LANGDEHARD1220: same as above, the summary lines come from the _u table
+    echo 'UPD_LANG=hu'
+    sed -n '/^_u()/,/^}/p' "$ROOT/update.sh"
     echo 'refresh_untouched_seeds() { :; }'
     sed -n '/^run_seed_refresh()/,/^}/p' "$ROOT/update.sh"
 } > "$summary_harness"

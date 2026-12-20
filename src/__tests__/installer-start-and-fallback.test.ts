@@ -102,6 +102,16 @@ describe.each([
   })
 })
 
+// The console lines of install-macos.sh moved into the language table (LANGDEHARD1220): expandHu replaces every
+// `$(_t inst.uNNN)` call in a script slice by its Hungarian table text, so the checks read the lines the operator gets.
+const LANGTXT = readFileSync(join(ROOT, 'install-lang.sh'), 'utf-8')
+const huLine = (key: string): string => {
+  const m = LANGTXT.match(new RegExp(`^\\s*hu:${key.replace('.', '\\.')}\\) echo "(.*)" ;;$`, 'm'))
+  if (!m) throw new Error(`hu table line not found: ${key}`)
+  return m[1]
+}
+const expandHu = (text: string): string => text.replace(/\$\(_t (inst\.u\d+)\)/g, (_m, key: string) => huLine(key))
+
 describe('the ERR-trap abort is real (guards the premise of the tests above)', () => {
   const TRAP = [
     'set -e',
@@ -277,7 +287,9 @@ describe('install-macos.sh -- launchd units must be verified, not assumed', () =
     expect(sourced).toBeGreaterThan(0)
     const tail = MACOS.slice(sourced)
     // the old code printed this unconditionally, one line after `launchctl load`
-    const banner = /Szolgaltatasok elinditva/.exec(tail)
+    // ("Szolgaltatasok elinditva (dashboard pid ...)" moved into the language table, LANGDEHARD1220: the script
+    // carries the call `_t inst.u298`)
+    const banner = /_t inst\.u298\b/.exec(tail)
     expect(banner).not.toBeNull()
     const before = tail.slice(0, banner!.index)
     expect(before).toMatch(new RegExp(`${FN}\\s`))
@@ -286,7 +298,7 @@ describe('install-macos.sh -- launchd units must be verified, not assumed', () =
     // remedy lines live in print_services_remedy since #1871 (the closing summary
     // repeats them), so: the branch calls it, and the function carries kickstart.
     expect(tail.slice(banner!.index)).toMatch(/\n\s+print_services_remedy\n/)
-    expect(MACOS).toMatch(/print_services_remedy\(\) \{[\s\S]*?launchctl kickstart[\s\S]*?\n\}/)
+    expect(expandHu(MACOS)).toMatch(/print_services_remedy\(\) \{[\s\S]*?launchctl kickstart[\s\S]*?\n\}/)
   })
 
   // scripts/start.sh carried the identical defect: measured live on 26.5.1 it
@@ -328,7 +340,7 @@ describe('install-macos.sh -- the not-started remedy must work on an UNREGISTERE
   // kickstart the label.
   // anchored on the remedy function itself (#1871): the first 'Javitas most' in the
   // file is the AUTH gate's, and the accented line no longer matches that spelling
-  const remedy = MACOS.slice(MACOS.indexOf('print_services_remedy() {'))
+  const remedy = expandHu(MACOS.slice(MACOS.indexOf('print_services_remedy() {')))
 
   it('bootstraps the plist before kickstarting, for both units', () => {
     for (const unit of ['DASHBOARD_PLIST', 'CHANNELS_PLIST']) {

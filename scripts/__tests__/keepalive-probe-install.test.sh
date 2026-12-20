@@ -71,9 +71,10 @@ if [ "\$2" = is-active ]; then for u in "\$@"; do :; done; [ -e "$TS/active/\$u"
 exit 0
 STUB
   chmod +x "$TS/bin/systemctl"
+  # the installer's messages moved into the language table (LANGDEHARD1220): the harness sources it, pinned to Hungarian
   run_tstart() {
     PATH="$TS/bin:/usr/bin:/bin" KEEPALIVE_UNIT=hex-channel-keepalive-probe INBOX_OBSERVER_UNIT=hex-main-inbox-observer \
-      bash -c 'ok() { echo "OK $*"; }; warn() { echo "WARN $*"; }; '"$TSTART" 2>&1
+      MARVEEN_LANG=hu bash -c '. "'"$REPO"'/install-lang.sh"; ok() { echo "OK $*"; }; warn() { echo "WARN $*"; }; '"$TSTART" 2>&1
   }
   OUT="$(run_tstart)"
   # one start per timer (#1903 review): a timer that cannot start does not take the other one with it
@@ -91,8 +92,8 @@ STUB
   # #1903 review: a FAILING start (exit 1) under `set -e` and an ERR trap -- the installer's own mode -- must not
   # stop the install: both timers are named, the block runs to its end, and SVCFAIL (the services) is untouched.
   rm -f "$TS/active/"* "$TS/inert"; : > "$TS/calls"; touch "$TS/failstart"
-  OUT="$(PATH="$TS/bin:/usr/bin:/bin" KEEPALIVE_UNIT=hex-channel-keepalive-probe INBOX_OBSERVER_UNIT=hex-main-inbox-observer \
-    bash -c 'set -eE; trap "echo ERR-TRAP; exit 9" ERR; SVCFAIL=0; ok() { echo "OK $*"; }; warn() { echo "WARN $*"; }; '"$TSTART"'
+  OUT="$(PATH="$TS/bin:/usr/bin:/bin" KEEPALIVE_UNIT=hex-channel-keepalive-probe INBOX_OBSERVER_UNIT=hex-main-inbox-observer MARVEEN_LANG=hu \
+    bash -c 'set -eE; trap "echo ERR-TRAP; exit 9" ERR; SVCFAIL=0; . "'"$REPO"'/install-lang.sh"; ok() { echo "OK $*"; }; warn() { echo "WARN $*"; }; '"$TSTART"'
 echo "BLOCK-END SVCFAIL=$SVCFAIL"' 2>&1; echo "rc=$?")"
   assert_contains "a failing timer start under set -e: the probe timer is named" "$OUT" \
     "WARN hex-channel-keepalive-probe.timer nem fut -- inditsd: systemctl --user start hex-channel-keepalive-probe.timer"
@@ -133,6 +134,14 @@ fi
 
 # Throwaway install root: the function requires an executable probe script and
 # reads BOT_NAME from .env.
+# update.sh's messages moved into its language table (LANGDEHARD1220): the extracted function calls `_u`, so the
+# harness gets the `_u` block (from UPD_LANG= to the end of _u) and runs it pinned to Hungarian.
+ULANG="$(awk '/^UPD_LANG="\$MARVEEN_LANG"/{f=1} f{print} f&&/^}$/{exit}' "$REPO/update.sh")"
+if [ -z "$ULANG" ]; then
+  fail "the _u language block not found in update.sh"
+  echo; echo "PASS=$PASS FAIL=$FAIL"; exit 1
+fi
+
 FAKE_INSTALL="$TMP/install"
 mkdir -p "$FAKE_INSTALL/scripts" "$FAKE_INSTALL/store" "$TMP/bin"
 printf '#!/bin/bash\nexit 0\n' > "$FAKE_INSTALL/scripts/channel-keepalive-probe.sh"
@@ -151,7 +160,9 @@ printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/pidof"; chmod +x "$TMP/bin/pidof"
 # $1: units dir. Runs the extracted function with the stub ahead of the real PATH.
 run_fn() {
   PATH="$TMP/bin:$PATH" INSTALL_DIR="$FAKE_INSTALL" HOME="$TMP/home" \
-    bash -c "set -u; INSTALL_DIR='$FAKE_INSTALL'; $FN
+    bash -c "set -u; INSTALL_DIR='$FAKE_INSTALL'; RED= GREEN= ORANGE= BLUE= BOLD= DIM= NC=; MARVEEN_LANG=hu
+$ULANG
+$FN
 install_keepalive_probe_timer '$1'" 2>&1
 }
 
@@ -260,7 +271,9 @@ EOF
 run_mac_fn() {
   printf '#!/bin/bash\necho %s\n' "$1" > "$MAC/bin/uname"; chmod +x "$MAC/bin/uname"
   PATH="$MAC/bin:$PATH" HOME="$MAC/home" \
-    bash -c "set -eu; INSTALL_DIR='$MAC/install'; $MACFN
+    bash -c "set -eu; INSTALL_DIR='$MAC/install'; RED= GREEN= ORANGE= BLUE= BOLD= DIM= NC=; MARVEEN_LANG=hu
+$ULANG
+$MACFN
 install_keepalive_probe_launchd" 2>&1
 }
 

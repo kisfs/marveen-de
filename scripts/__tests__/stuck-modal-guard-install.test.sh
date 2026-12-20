@@ -82,6 +82,14 @@ fi
 assert_contains "run_unit_maintenance calls it" \
   "$(awk '/^run_unit_maintenance\(\) \{/,/^\}$/' "$REPO/update.sh")" "install_stuck_modal_guard_launchd"
 
+# update.sh's messages moved into its language table (LANGDEHARD1220): the extracted function calls `_u`, so the
+# harness gets the `_u` block (from UPD_LANG= to the end of _u) and runs it pinned to Hungarian.
+ULANG="$(awk '/^UPD_LANG="\$MARVEEN_LANG"/{f=1} f{print} f&&/^}$/{exit}' "$REPO/update.sh")"
+if [ -z "$ULANG" ]; then
+  fail "the _u language block not found in update.sh"
+  echo; echo "PASS=$PASS FAIL=$FAIL"; exit 1
+fi
+
 MAC="$TMP/mac"
 mkdir -p "$MAC/install/scripts" "$MAC/home/Library/LaunchAgents" "$MAC/bin"
 # launchctl stub: `list <label>` answers from $MAC/loaded (the job is loaded iff
@@ -111,7 +119,9 @@ EOF
 }
 run_fn() {
   printf '#!/bin/bash\necho %s\n' "$1" > "$MAC/bin/uname"; chmod +x "$MAC/bin/uname"
-  PATH="$MAC/bin:$PATH" HOME="$MAC/home" bash -c "set -eu; INSTALL_DIR='$MAC/install'; $FN
+  PATH="$MAC/bin:$PATH" HOME="$MAC/home" bash -c "set -eu; INSTALL_DIR='$MAC/install'; RED= GREEN= ORANGE= BLUE= BOLD= DIM= NC=; MARVEEN_LANG=hu
+$ULANG
+$FN
 install_stuck_modal_guard_launchd" 2>&1
 }
 reset_mac() { : > "$MAC/installer.calls"; : > "$MAC/loaded"; rm -f "$MAC/home/Library/LaunchAgents/"*.plist "$MAC/install/.env"; }

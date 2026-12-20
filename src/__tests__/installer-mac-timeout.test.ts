@@ -67,8 +67,9 @@ describe('install-macos.sh: Bun only for Bun channels, after the choice, with th
     expect(sliceFn(MAC, '_run_remote_installer')).toContain('_mac_timeout "${REMOTE_INSTALL_TIMEOUT:-300}" bash "$script"')
   })
   it('the bun-install step: telegram|discord install it, everything else skips; it comes after the channel choice', () => {
+    // The "Bun nem kell (...)" text moved into the language table (LANGDEHARD1220): the step calls `_t inst.u124`.
     const step = MAC.slice(MAC.indexOf('INSTALL_STEP="bun-install"'), MAC.indexOf('INSTALL_STEP="npm-install"'))
-    expect(step).toMatch(/case "\$CHANNEL_PROVIDER" in\n  telegram\|discord\)\n[\s\S]*?\n\s+_install_bun\n[\s\S]*?\n  \*\)\n\s+ok "Bun nem kell/)
+    expect(step).toMatch(/case "\$CHANNEL_PROVIDER" in\n  telegram\|discord\)\n[\s\S]*?\n\s+_install_bun\n[\s\S]*?\n  \*\)\n\s+ok "\$\(_t inst\.u124\)"/)
     expect(MAC.indexOf('INSTALL_STEP="bun-install"')).toBeGreaterThan(MAC.indexOf('CHANNEL_PROVIDER="gromzo"'))
   })
 })

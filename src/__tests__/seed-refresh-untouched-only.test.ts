@@ -33,9 +33,13 @@ function sliceShellFn(src: string, name: string): string {
   return src.slice(start, end + 2)
 }
 
+// LANGDEHARD1220: update.sh's console messages moved into the _u language table, so the sliced harness needs the real
+// _u (sliced from update.sh) and UPD_LANG=hu to keep asserting the Hungarian text.
+const U_TABLE = 'UPD_LANG=hu\n' + sliceShellFn(UPDATE, '_u')
+
 // The scheduled-task registry hooks are called from the refresh
 // loop; with no built CLI in the fixture they only print a warning.
-const FUNCS = ['_seed_report', 'render_seed_template', 'render_seeded_task_config', 'render_seed_stream', 'seed_copy_is_untouched', 'render_seed_file', 'seed_en_file', 'seed_copy_is_untouched_any', 'seed_refresh_dir_lang', 'sched_pre_verify_once',
+const FUNCS = U_TABLE + '\n' + ['_seed_report', 'render_seed_template', 'render_seeded_task_config', 'render_seed_stream', 'seed_copy_is_untouched', 'render_seed_file', 'seed_en_file', 'seed_copy_is_untouched_any', 'seed_refresh_dir_lang', 'sched_pre_verify_once',
   'refresh_one_seed_file', 'refresh_untouched_seeds', 'run_seed_refresh', 'seed_refresh_groups', 'seed_tracked_files',
   'register_seeded_schedules', 'sched_task_verified_ok', 'sched_task_all_shipped', 'register_refreshed_schedule']
   .map((n) => sliceShellFn(SHELL_SRC, n))

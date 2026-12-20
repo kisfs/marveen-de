@@ -177,6 +177,9 @@ describe('_shelve_broken_claude moves a non-launching claude off PATH so the pin
       const dir = mockClaude('spin', join(mkdtempSync(join(tmpdir(), 'clirv-log-')), 'env'))
       const script = [
         'warn() { echo "warn: $*"; }',
+        // install-linux.sh prints this through the language table (LANGDEHARD1220); fix-avx.sh does not use it
+        `. '${join(ROOT, 'install-lang.sh')}' >/dev/null 2>&1`,
+        'MARVEEN_LANG=hu',
         sliceShellFn(src, '_shelve_broken_claude'),
         '_shelve_broken_claude',
         'command -v claude >/dev/null 2>&1 && echo STILL_RESOLVES || echo GONE',
@@ -189,7 +192,8 @@ describe('_shelve_broken_claude moves a non-launching claude off PATH so the pin
   }
   it('install-linux.sh shelves only in the AVX-less branch, only when the pre-existing claude failed the probe', () => {
     expect(LINUX).toContain('CLAUDE_PREEXISTING_BROKEN="$(command -v claude 2>/dev/null || true)"')
-    const avx = LINUX.indexOf("warn \"A CPU nem tamogatja az AVX-et")
+    // the AVX warning text moved into the language table (LANGDEHARD1220): its call is the marker
+    const avx = LINUX.indexOf('warn "$(_t inst.u045)"')
     const shelve = LINUX.indexOf('[ -n "${CLAUDE_PREEXISTING_BROKEN:-}" ] && _shelve_broken_claude')
     const npm = LINUX.indexOf('npm install -g "@anthropic-ai/claude-code@${CLAUDE_PIN}"', avx)
     expect(avx).toBeGreaterThan(-1)

@@ -112,7 +112,8 @@ M="$(cat "$REPO/install-macos.sh")"
 for inst in install-channel-keepalive-probe install-stuck-modal-guard install-main-inbox-observer; do
   assert_contains "a failed $inst is collected for the summary" "$M" "note_helper_down $inst"
 done
-assert_contains "the summary lists the helpers that do not run" "$M" 'SEGED-JOBOK, AMELYEK NEM FUTNAK'
+# The "SEGED-JOBOK, AMELYEK NEM FUTNAK" heading moved into the language table (LANGDEHARD1220): the script calls it as `_t inst.u321`.
+assert_contains "the summary lists the helpers that do not run" "$M" '_t inst.u321'
 assert_contains "the summary prints the remedy per helper" "$M" 'print_periodic_unit_remedy "$HOME/Library/LaunchAgents/${_hl}.plist" "$_hl"'
 
 echo "== install-macos.sh, run: a helper that is not running is reported, and the install goes on"
@@ -127,10 +128,12 @@ for inst in install-channel-keepalive-probe install-main-inbox-observer; do
   printf '#!/bin/bash\n[ "${1:-}" = "--print-label" ] && echo com.test.%s\n' "${inst#install-}" > "$TMP/inst/scripts/$inst.sh"
   chmod +x "$TMP/inst/scripts/$inst.sh"
 done
-RUN="$(PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP/home" INSTALL_DIR="$TMP/inst" /bin/bash -c "
+# the extracted text calls _t: give it the real language table, pinned to Hungarian (the asserts below are Hungarian)
+RUN="$(PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP/home" INSTALL_DIR="$TMP/inst" MARVEEN_LANG=hu /bin/bash -c "
 set -e
 trap 'echo ERR-TRAP; exit 1' ERR
 NC= DIM= BOLD= ORANGE= RED= GREEN= BLUE=
+. '$REPO/install-lang.sh'
 . '$REPO/scripts/launchd-unit.sh'
 $NH
 note_helper_down install-channel-keepalive-probe
@@ -146,9 +149,10 @@ assert_contains "it names the first helper" "$RUN" "com.test.channel-keepalive-p
 assert_contains "it names the second helper" "$RUN" "com.test.main-inbox-observer: nem fut"
 assert_contains "with the remedy for each" "$RUN" \
   "launchctl kickstart gui/$UID_/com.test.main-inbox-observer"
-RUN0="$(PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP/home" INSTALL_DIR="$TMP/inst" /bin/bash -c "
+RUN0="$(PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP/home" INSTALL_DIR="$TMP/inst" MARVEEN_LANG=hu /bin/bash -c "
 set -e
 NC= DIM= BOLD= ORANGE= RED= GREEN= BLUE=
+. '$REPO/install-lang.sh'
 . '$REPO/scripts/launchd-unit.sh'
 HELPERS_DOWN=''
 $SUMMARY

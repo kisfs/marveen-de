@@ -55,6 +55,9 @@ function runProbe(opts: { getMe: string; webhook?: string; updatesStatus?: strin
         'set -e',                                  // the installer runs under set -e
         'ORANGE=""; NC=""; DIM=""',
         'warn() { echo "WARN: $*"; }',
+        // the warning texts live in the language table (LANGDEHARD1220): the real table, pinned to Hungarian
+        `. '${join(ROOT, 'install-lang.sh')}' >/dev/null 2>&1`,
+        'MARVEEN_LANG=hu',
         sliceProbeFn(MACOS),
         'probe_telegram_token "123456:SECRETTOKENVALUE"',
         'echo "PROBE_DONE rc=$?"',

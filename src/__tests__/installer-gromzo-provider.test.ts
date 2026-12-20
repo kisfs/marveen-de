@@ -10,6 +10,15 @@ import { spawnSync } from 'node:child_process'
 
 const ROOT = join(__dirname, '..', '..')
 const src = (f: string) => readFileSync(join(ROOT, f), 'utf8')
+// The console texts moved into the language table (LANGDEHARD1220): a text is looked up by its Hungarian literal in
+// install-lang.sh and the script is searched for the call that prints it.
+const TABLE = readFileSync(join(ROOT, 'install-lang.sh'), 'utf8')
+const callOf = (literal: string): string => {
+  const esc = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const keys = [...TABLE.matchAll(new RegExp(`hu:(inst\\.u\\d+)\\) echo "${esc}`, 'g'))].map((m) => m[1])
+  expect(keys, `exactly one table entry starting with: ${literal}`).toHaveLength(1)
+  return `$(_t ${keys[0]})`
+}
 const between = (text: string, from: string, to: string): string => {
   const a = text.indexOf(from)
   const b = text.indexOf(to, a + from.length)
@@ -76,7 +85,8 @@ for (const file of ['install-linux.sh', 'install-macos.sh']) {
     const text = src(file)
     const STEP = between(text, 'INSTALL_STEP="bun-install"\n', '\nesac')
     const run = (provider: string) => runInert(STEP, '\nesac', [
-      'ok() { echo "ok: $*"; }', 'ensure_in_rc() { :; }', 'pkg_install_noninteractive() { :; }', '_t() { echo "$1"; }',
+      'ok() { echo "ok: $*"; }', 'ensure_in_rc() { :; }', 'pkg_install_noninteractive() { :; }',
+      `. '${join(ROOT, 'install-lang.sh')}' >/dev/null 2>&1`, 'MARVEEN_LANG=hu', // the real table, Hungarian
       'ORANGE="" NC=""',
       '_install_bun() { echo "BUN-INSTALL-CALLED"; }',
       // no bun on this PATH, so a Bun channel must call the installer
@@ -103,10 +113,12 @@ for (const file of ['install-linux.sh', 'install-macos.sh']) {
       expect(text.match(/^mkdir -p "\$CHANNEL_DIR"$/gm)).toBeNull()
     })
     it('the token prompts, the .env keys, the plugin install and the plugin check each have a gromzo branch', () => {
-      expect(text).toMatch(/elif \[ "\$CHANNEL_PROVIDER" = "gromzo" \]; then\n(?:\s*#[^\n]*\n)+  echo ""\n  echo -e "\$\{DIM\}  Az AI asszisztensed a Gromzo alkalmazason at/)
+      const prompt = callOf('${DIM}  Az AI asszisztensed a Gromzo alkalmazason at')
+      const promptRe = new RegExp(`elif \\[ "\\$CHANNEL_PROVIDER" = "gromzo" \\]; then\\n(?:\\s*#[^\\n]*\\n)+  echo ""\\n  echo -e "${prompt.replace(/[$()]/g, '\\$&')}"`)
+      expect(text).toMatch(promptRe)
       expect(text).toContain('elif [ "$CHANNEL_PROVIDER" = "gromzo" ]; then\n  : # GROMZONOPROVIDER1108: no token keys')
       expect(text).toMatch(/if \[ "\$CHANNEL_PROVIDER" = "gromzo" \]; then\n  PLUGIN_ID=""\n/)
-      expect(text).toMatch(/if \[ "\$CHANNEL_PROVIDER" = "gromzo" \]; then\n  ok "Gromzo: a csatorna-plugint a Bridge Gromzo-lepese ellenorzi"\nelif ! claude plugin list/)
+      expect(text).toContain(`if [ "$CHANNEL_PROVIDER" = "gromzo" ]; then\n  ok "${callOf('Gromzo: a csatorna-plugint a Bridge Gromzo-lepese ellenorzi')}"\nelif ! claude plugin list`)
     })
   })
 }

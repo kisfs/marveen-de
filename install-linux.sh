@@ -107,20 +107,23 @@ if [ "$__ADMIN_MODE" = 1 ] && [ "$(id -u)" -eq 0 ]; then
   __self="$(readlink -f "$0" 2>/dev/null || echo "$0")"
   if [ -n "${MARVEEN_RAW_BASE:-}" ]; then
     echo "Hiba / Error: --admin-prereq does not accept MARVEEN_RAW_BASE (it runs as root; only the official source)." >&2
+    [ "${MARVEEN_LANG:-de}" = de ] && echo "Fehler: --admin-prereq akzeptiert kein MARVEEN_RAW_BASE (es läuft als root; nur aus der offiziellen Quelle)." >&2
     exit 1
   fi
   case "${MARVEEN_REF:-main}" in
-    *[!A-Za-z0-9._/-]*|-*|*..*) echo "Hiba / Error: --admin-prereq: invalid MARVEEN_REF." >&2; exit 1 ;;
+    *[!A-Za-z0-9._/-]*|-*|*..*) echo "Hiba / Error: --admin-prereq: invalid MARVEEN_REF." >&2; [ "${MARVEEN_LANG:-de}" = de ] && echo "Fehler: --admin-prereq: ungültiges MARVEEN_REF." >&2; exit 1 ;;
   esac
   __who="${SUDO_USER:-<user>}"
   if ! root_only_path "$__self"; then
     echo "Hiba: az --admin-prereq rootként fut, de ezt a fájlt ($__self) egy nem-root felhasználó is módosíthatja. Innen nem futunk; futtasd a hivatalos forrásból:" >&2
     echo "Error: --admin-prereq runs as root, but this file ($__self) can be changed by a non-root user. Not running it; run it from the official source:" >&2
+    [ "${MARVEEN_LANG:-de}" = de ] && echo "Fehler: --admin-prereq läuft als root, aber diese Datei ($__self) kann ein Benutzer ohne root-Rechte ändern. Sie wird nicht ausgeführt; starte sie aus der offiziellen Quelle:" >&2
     echo "    $(admin_prereq_cmd "$__who")" >&2
     exit 1
   fi
   if [ -f "$(dirname "$__self")/install-lang.sh" ] && ! root_only_path "$(dirname "$__self")/install-lang.sh"; then
     echo "Hiba / Error: --admin-prereq: install-lang.sh next to this script is writable by a non-root user. Run it from the official source:" >&2
+    [ "${MARVEEN_LANG:-de}" = de ] && echo "Fehler: --admin-prereq: Die install-lang.sh neben diesem Skript kann ein Benutzer ohne root-Rechte ändern. Starte es aus der offiziellen Quelle:" >&2
     echo "    $(admin_prereq_cmd "$__who")" >&2
     exit 1
   fi
@@ -153,6 +156,7 @@ else
     rm -f "$_lang_tmp"
     echo "Hiba: a telepito nyelvi fajlja (install-lang.sh) nem toltheto le: $_lang_url" >&2
     echo "Error: the installer's language file (install-lang.sh) could not be downloaded: $_lang_url" >&2
+    [ "${MARVEEN_LANG:-de}" = de ] && echo "Fehler: Die Sprachdatei des Installers (install-lang.sh) ließ sich nicht herunterladen: $_lang_url" >&2
     echo "  Kezzel / manually: git clone --branch ${MARVEEN_REF} https://github.com/Szotasz/marveen.git ~/marveen && bash ~/marveen/install-linux.sh" >&2
     exit 1
   fi
@@ -184,7 +188,7 @@ offer_claude_fallback() {
     return
   fi
   echo ""
-  echo -e "${ORANGE}Claude Code elerheto a gepen.${NC}"
+  echo -e "$(_t inst.u001)"
   local prompt="Marveen installer failed at step \"${step}\". Error: ${err_msg}. Script: install-linux.sh${line_info}. Repo: https://github.com/Szotasz/marveen. OS: $(lsb_release -ds 2>/dev/null || cat /etc/os-release 2>/dev/null | head -1 || echo Linux). Node: $(node -v 2>/dev/null || echo missing). Dir: ${INSTALL_DIR}. Your task: diagnose this Marveen installer failure. The install scripts are install.sh (macOS) and install-linux.sh. Read the relevant section, check for missing dependencies or permission issues, and suggest concrete shell commands to fix."
   if [ -t 0 ]; then
     ni_answer OPEN_CLAUDE fixed "" n ||
@@ -197,7 +201,7 @@ offer_claude_fallback() {
       return
     fi
   fi
-  echo -e "  ${DIM}Futtasd manualisan:${NC}"
+  echo -e "$(_t inst.u002)"
   echo -e "  ${DIM}claude \"$(echo "$prompt" | sed 's/"/\\"/g')\"${NC}"
 }
 
@@ -210,7 +214,7 @@ fail() {
 
 on_error() {
   echo ""
-  echo -e "${RED}Varatlan hiba a(z) '${INSTALL_STEP}' lepesben (sor: $1).${NC}"
+  echo -e "$(_t inst.u003 "$1")"
   explain_install_error "${INSTALL_ERRLOG:-}"
   offer_claude_fallback "$INSTALL_STEP" "Unexpected error at line $1" "$1"
   exit 1
@@ -317,7 +321,7 @@ ensure_block_in_rc() {
     [ -f "$rc" ] || continue
     grep -qF "$marker" "$rc" 2>/dev/null && continue
     printf '\n%s\n' "$block" >>"$rc"
-    warn "RC blokk hozzaadva ($(basename "$rc")): $marker"
+    warn "$(_t inst.u006)"
   done
 }
 
@@ -370,7 +374,7 @@ ADMIN_PREREQ="${ADMIN_PREREQ:-0}"
 # once, and names the two ways that work. A direct root login (the Bridge's SSH) has no SUDO_USER and goes on;
 # --admin-prereq is run with sudo on purpose (admin_prereq_cmd) and is exempt.
 if [ "$ADMIN_PREREQ" != 1 ] && [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
-  echo "Hiba: ne sudo -i vagy sudo bash alól futtasd a telepítőt. Lépj be közvetlenül rootként (root-SSH), vagy futtasd a saját felhasználóddal (sudo-joggal)." >&2
+  echo "$(_t inst.u007)" >&2
   echo "Error: do not run the installer from sudo -i or sudo bash. Log in as root directly (root SSH), or run it as your own user (with sudo rights)." >&2
   exit 1
 fi
@@ -459,9 +463,9 @@ echo ""
 # a telepito onnan indult. Ertheto mondat + masolhato kiut, sorszam helyett.
 case "$INSTALL_DIR" in
   /mnt/*)
-    echo -e "${RED}A telepito a Windows-fajlrendszerrol fut (${INSTALL_DIR}).${NC}"
-    echo -e "  A /mnt/ alatti mappakon a git es az npm jogosultsag-muveletei nem mukodnek (WSL/drvfs) -- a telepites itt elhalna."
-    echo -e "  ${DIM}Kiut: klonozd a Linux home-ba, es onnan futtasd (masold az alabbi sorokat):${NC}"
+    echo -e "$(_t inst.u008)"
+    echo -e "$(_t inst.u009)"
+    echo -e "$(_t inst.u010)"
     echo "    cd ~"
     echo "    git clone --branch main https://github.com/Szotasz/marveen.git"
     echo "    cd marveen && ./install.sh"
@@ -492,7 +496,7 @@ elif command -v yum &>/dev/null; then
   PKG_MANAGER="yum"
 fi
 if [ -z "$PKG_MANAGER" ]; then
-  fail "Nem tamogatott csomagkezelo. Ez a telepito apt-get (Debian/Ubuntu) vagy dnf/yum (Fedora/Nobara/RHEL) rendszert var."
+  fail "$(_t inst.u011)"
 fi
 
 # ── apt lock kezeles (APTLOCK1) ──────────────────────────────────────
@@ -644,29 +648,29 @@ if command -v free &>/dev/null; then
   TOTAL_AVAIL=$((TOTAL_RAM_MB + TOTAL_SWAP_MB))
   if [ "$TOTAL_AVAIL" -lt 2048 ]; then
     warn "$(_t linux.low_ram_prefix) ${TOTAL_RAM_MB} MB RAM + ${TOTAL_SWAP_MB} MB swap = ${TOTAL_AVAIL} MB"
-    echo -e "  ${ORANGE}Az npm build legalabb 2 GB memoriat igenyel.${NC}"
+    echo -e "$(_t inst.u012)"
     if [ "$TOTAL_SWAP_MB" -lt 1024 ]; then
       ni_answer CREATE_SWAP yn MARVEEN_SWAP i ||
       read -rp "$(_t prompt_swap)" CREATE_SWAP
       CREATE_SWAP=${CREATE_SWAP:-i}
       if [[ "$CREATE_SWAP" == [iIyYjJ] ]]; then # ISSUE3219Y: the English prompt asks (y/n)
-        echo -e "  Swap letrehozasa (sudo szukseges)..."
+        echo -e "$(_t inst.u013)"
         sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
         if swapon --show | grep -q '/swapfile'; then
-          ok "2 GB swap aktivalva"
+          ok "$(_t inst.u014)"
           if ! grep -q '/swapfile' /etc/fstab; then
             echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
-            ok "Swap hozzaadva az /etc/fstab-hoz (ujrainditas utan is megmarad)"
+            ok "$(_t inst.u015)"
           fi
         else
-          warn "Swap letrehozas sikertelen. A build elbukthat."
+          warn "$(_t inst.u016)"
         fi
       else
-        warn "Swap kihagyva. Ha a build elbukik, futtasd: sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile"
+        warn "$(_t inst.u017)"
       fi
     fi
   else
-    ok "Memoria: ${TOTAL_RAM_MB} MB RAM + ${TOTAL_SWAP_MB} MB swap"
+    ok "$(_t inst.u398)"
   fi
 fi
 
@@ -771,8 +775,8 @@ fi
 ADMIN_INSTALLED="$MISSING_PKGS"
 
 if [ -n "$MISSING_PKGS" ]; then
-  warn "Hianyzo csomagok:$MISSING_PKGS"
-  echo -e "  Telepites sudo-val ($PKG_MANAGER)..."
+  warn "$(_t inst.u018)"
+  echo -e "$(_t inst.u019)"
   if [ "$PKG_MANAGER" = "apt" ]; then
     wait_for_apt_lock
     if echo "$MISSING_PKGS" | grep -q nodejs; then
@@ -785,7 +789,7 @@ if [ -n "$MISSING_PKGS" ]; then
         apt_run install -y curl -qq || true
         hash -r
       fi
-      echo -e "  Node.js v22 repo hozzaadasa (nodesource)..."
+      echo -e "$(_t inst.u020)"
       # A setup-scriptet valtozoba toltjuk es a curl exit-kodjat kulon nezzuk:
       # a 'curl | sudo bash -' pipeline exit-kodja a bash-e lenne (ures stdin-en
       # 0), igy a curl-hiba nem latszana es a fallback sosem aktivalodna.
@@ -804,7 +808,7 @@ if [ -n "$MISSING_PKGS" ]; then
         # older one would only leave an unsupported Node on the machine.
         NODE_CAND=$(apt_nodejs_candidate_major)
         if [ "$NODE_CAND" -ge 20 ]; then
-          warn "nodesource repo hozzaadasa sikertelen -- a disztro sajat nodejs (v${NODE_CAND}) + npm csomagjat telepitem."
+          warn "$(_t inst.u021)"
           MISSING_PKGS="$MISSING_PKGS npm"
         else
           fail "$(_t linux.node_distro_too_old) ${NODE_CAND}.
@@ -838,8 +842,8 @@ else
   NODE_FIX_HINT="sudo $PKG_MANAGER install nodejs"
   NPM_FIX_HINT="sudo $PKG_MANAGER install nodejs npm"
 fi
-command -v node &>/dev/null || fail "Node.js telepitese sikertelen. Ellenorizd: $NODE_FIX_HINT"
-command -v npm &>/dev/null || fail "npm nem talalhato a nodejs csomag utan sem. Ellenorizd: $NPM_FIX_HINT"
+command -v node &>/dev/null || fail "$(_t inst.u022)"
+command -v npm &>/dev/null || fail "$(_t inst.u023)"
 # LINUXINSTPREREQ1104: the rule again, after the package step, on every path
 # (apt and dnf/yum, a node that was there before or one that just went in).
 NODE_VER=$(node_major)
@@ -923,21 +927,21 @@ fi
 # klonozzuk a repot egy stabil helyre es ujrafuttatjuk magunkat onnan.
 # git itt mar garantaltan telepitve van (lasd fentebb a [1/7] lepest).
 if [ ! -f "$INSTALL_DIR/package.json" ]; then
-  warn "A telepito a repon kivulrol fut (nincs package.json itt: $INSTALL_DIR)."
+  warn "$(_t inst.u024)"
   TARGET_DIR="$HOME/marveen"
   if [ -f "$TARGET_DIR/package.json" ]; then
-    ok "Meglevo checkout: $TARGET_DIR -- frissites..."
-    git -C "$TARGET_DIR" pull --ff-only 2>/dev/null || warn "git pull kihagyva (helyi valtozasok lehetnek)."
+    ok "$(_t inst.u025)"
+    git -C "$TARGET_DIR" pull --ff-only 2>/dev/null || warn "$(_t inst.u026)"
   else
-    echo -e "  Repo klonozasa -> ${TARGET_DIR} ..."
+    echo -e "$(_t inst.u027)"
     # A repo default branch-e a develop, de a publikus telepito main-rol fut
     # (a Windows/WSL wrapper is main-rol fetcheli a scriptet) -> pineljuk a main-t.
     # MARVEENLANG1763: the same ref the language file came from (default main).
     git clone --depth 1 --branch "$MARVEEN_REF" https://github.com/Szotasz/marveen.git "$TARGET_DIR" \
       || fail "git clone sikertelen: https://github.com/Szotasz/marveen.git (${MARVEEN_REF} branch)"
-    ok "Repo klonozva: $TARGET_DIR"
+    ok "$(_t inst.u028)"
   fi
-  echo -e "  Telepito ujrainditasa a checkoutbol..."
+  echo -e "$(_t inst.u029)"
   # Forward argv so a run from outside the repo (curl bootstrap, or an explicit
   # `install-linux.sh --port N`) keeps its flags across the self-reclone exec.
   exec bash "$TARGET_DIR/install-linux.sh" "${INSTALL_ARGS[@]}"
@@ -992,9 +996,9 @@ _shelve_broken_claude() {
   p="$(command -v claude 2>/dev/null || true)"
   [ -n "$p" ] || return 0
   if mv "$p" "${p}.avx-broken" 2>/dev/null; then
-    warn "A mar telepitett claude ($p) AVX nelkul nem indul; felretettem: ${p}.avx-broken"
+    warn "$(_t inst.u030)"
   else
-    warn "A mar telepitett claude ($p) AVX nelkul nem indul, es nem tudtam felretenni -- a pinnelt verziot arnyekolhatja."
+    warn "$(_t inst.u031)"
   fi
   hash -r
 }
@@ -1014,7 +1018,7 @@ _run_remote_installer() {
   # No fixed /tmp fallback name: the installer runs as root, and a predictable path that it fills and then runs could
   # be replaced by another local user (Dani 73434). Without a private temp dir the step stops.
   if ! dir="$(mktemp -d 2>/dev/null)" || [ -z "$dir" ]; then
-    warn "$label: nem tudtam privat ideiglenes konyvtarat letrehozni (mktemp -d)."
+    warn "$(_t inst.u032)"
     return 1
   fi
   script="$dir/install.sh"
@@ -1039,14 +1043,14 @@ _run_remote_installer() {
       return 0
     fi
     if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
-      warn "$label: a(z) $n/$tries. probalkozas tullepte az idokorlatot (${REMOTE_INSTALL_TIMEOUT:-300} mp)."
+      warn "$(_t inst.u033)"
     else
-      warn "$label: a(z) $n/$tries. probalkozas sikertelen (kilepesi kod: $rc)."
+      warn "$(_t inst.u034)"
     fi
     n=$((n + 1))
     if [ "$n" -le "$tries" ]; then sleep "${REMOTE_INSTALL_RETRY_DELAY:-5}"; fi
   done
-  echo -e "  ${DIM}$label telepito utolso sorai:${NC}"
+  echo -e "$(_t inst.u035)"
   tail -n 15 "$log" 2>/dev/null | sed 's/^/    /'
   rm -rf "$dir"
   return 1
@@ -1062,13 +1066,13 @@ _bun_present() { [ -x "$BUN_INSTALL/bin/bun" ] && "$BUN_INSTALL/bin/bun" --versi
 BUN_PIN="1.4.4"
 _install_bun_from_npm() {
   if ! command -v npm >/dev/null 2>&1; then
-    warn "Bun (npm tartalek): az npm nem elerheto."
+    warn "$(_t inst.u036)"
     return 1
   fi
   ensure_global_npm_writable auto || true
   local log rc=0 npm_prefix npm_bun real
   if ! log="$(mktemp 2>/dev/null)" || [ -z "$log" ]; then
-    warn "Bun (npm tartalek): nem tudtam privat ideiglenes fajlt letrehozni (mktemp)."
+    warn "$(_t inst.u037)"
     return 1
   fi
   if [ "${NPM_NEEDS_SUDO:-}" = "1" ]; then
@@ -1091,8 +1095,8 @@ _install_bun_from_npm() {
     rm -f "$log"
     return 0
   fi
-  warn "Bun (npm tartalek): sikertelen (kilepesi kod: $rc)."
-  echo -e "  ${DIM}Bun (npm tartalek) utolso sorai:${NC}"
+  warn "$(_t inst.u038)"
+  echo -e "$(_t inst.u039)"
   tail -n 15 "$log" 2>/dev/null | sed 's/^/    /'
   rm -f "$log"
   return 1
@@ -1101,15 +1105,15 @@ _install_bun_from_npm() {
 # the reason when both fail. Never a hang and never a silent "continue without bun".
 _install_bun() {
   if _run_remote_installer "Bun (GitHub-letoltes)" https://bun.sh/install _bun_present; then
-    ok "bun telepitve: $("$BUN_INSTALL/bin/bun" --version 2>/dev/null)"
+    ok "$(_t inst.u040)"
     return 0
   fi
-  warn "A Bun GitHub-letoltese nem sikerult; tartalek: npm install -g bun@${BUN_PIN} (registry.npmjs.org)."
+  warn "$(_t inst.u041)"
   if _install_bun_from_npm && _bun_present; then
-    ok "bun telepitve (npm tartalek): $("$BUN_INSTALL/bin/bun" --version 2>/dev/null)"
+    ok "$(_t inst.u042)"
     return 0
   fi
-  fail "A Bun telepitese nem sikerult: a GitHub-letoltes (bun.sh/install) es az npm-tartalek (bun@${BUN_PIN}) is bukott, az okot a fenti sorok mutatjak. Ellenorizd, hogy a gep eleri-e a github.com-ot vagy a registry.npmjs.org-ot, majd inditsd ujra a telepitest."
+  fail "$(_t inst.u043)"
 }
 
 # Pinned Node-based fallback for AVX-less hosts. @2.1.112 is the LAST version
@@ -1126,7 +1130,7 @@ _install_bun() {
 CLAUDE_PIN="2.1.112"
 
 if _claude_runs; then
-  ok "claude mar telepitve es fut: $(claude --version 2>/dev/null || echo 'ok')"
+  ok "$(_t inst.u044)"
 else
   # Present on PATH but did not launch (the probe above failed while the
   # binary exists): remembered here so the AVX-less branch can shelve it.
@@ -1135,8 +1139,8 @@ else
   # (has a `flags :` line in /proc/cpuinfo) can lack it; ARM (`Features :`, no
   # `avx`) runs the arm64 Bun binary fine, so it takes the official path.
   if grep -qE '^flags[[:space:]]*:' /proc/cpuinfo 2>/dev/null && ! grep -qiw avx /proc/cpuinfo 2>/dev/null; then
-    warn "A CPU nem tamogatja az AVX-et; a hivatalos installer Bun-binaryja elszallna (SIGILL)."
-    echo -e "  ${DIM}Pinnelt Node-verzio telepitese: @${CLAUDE_PIN} (nehany legfrissebb Claude Code fix kimaradhat, de fut AVX nelkul).${NC}"
+    warn "$(_t inst.u045)"
+    echo -e "$(_t inst.u046)"
     # The auto-updater would replace the pinned Node cli.js with the latest
     # Bun binary on first run -> SIGILL. Disable it persistently (rc files for
     # interactive shells; channels.sh exports it for the agent sessions).
@@ -1148,17 +1152,17 @@ else
       # lehet. Auto-mod: nem kerdez, sudo-ra valt lathato megjegyzessel.
       ensure_global_npm_writable auto || true
       if [ "${NPM_NEEDS_SUDO:-}" = "1" ]; then
-        sudo npm install -g "@anthropic-ai/claude-code@${CLAUDE_PIN}" || warn "npm install sikertelen (@${CLAUDE_PIN})."
+        sudo npm install -g "@anthropic-ai/claude-code@${CLAUDE_PIN}" || warn "$(_t inst.u399)"
       else
-        npm install -g "@anthropic-ai/claude-code@${CLAUDE_PIN}" || warn "npm install sikertelen (@${CLAUDE_PIN})."
+        npm install -g "@anthropic-ai/claude-code@${CLAUDE_PIN}" || warn "$(_t inst.u399)"
       fi
     else
-      warn "npm nem elerheto; a pinnelt hivatalos installert probalom (@${CLAUDE_PIN})."
+      warn "$(_t inst.u047)"
       _run_remote_installer "Claude Code (@${CLAUDE_PIN})" https://claude.ai/install.sh _claude_present "${CLAUDE_PIN}" \
-        || warn "pinnelt install.sh sikertelen."
+        || warn "$(_t inst.u048)"
     fi
   else
-    echo -e "  Claude Code telepitese (hivatalos installer, ~/.local/bin)..."
+    echo -e "$(_t inst.u049)"
     _run_remote_installer "Claude Code" https://claude.ai/install.sh _claude_present || true
   fi
   hash -r
@@ -1166,19 +1170,19 @@ else
   # not a "continue" into a claude-auth step that can never work. A claude that is there but does not launch keeps
   # the existing AVX message below.
   if ! _claude_present; then
-    fail "A Claude Code telepitese nem sikerult (a fenti sorok mutatjak az okat). Inditsd ujra a telepitest; ha ugyanitt akad el, ellenorizd, hogy a gep eleri-e a claude.ai-t (AVX nelkuli gepen a registry.npmjs.org-ot)."
+    fail "$(_t inst.u050)"
   fi
   # Verify the install actually launches -- surfaces an AVX crash HERE with a
   # clear message instead of a cryptic SIGILL at first agent-spawn.
   if _claude_runs; then
-    ok "claude telepitve es fut: $(claude --version 2>/dev/null || echo 'ok')"
+    ok "$(_t inst.u051)"
   else
-    echo -e "  ${RED}HIBA:${NC} claude telepitve, de nem indul (valoszinuleg AVX-hianyos CPU + Bun-binary)."
+    echo -e "$(_t inst.u052)"
     if command -v npm >/dev/null 2>&1; then
-      echo -e "  ${DIM}Probald manualisan (masold ki az alabbi sort):${NC}"
+      echo -e "$(_t inst.u053)"
       echo "    npm install -g @anthropic-ai/claude-code@${CLAUDE_PIN}"
     else
-      echo -e "  ${DIM}Telepits nvm+node-ot, majd (masold ki az alabbi sort):${NC}"
+      echo -e "$(_t inst.u054)"
       echo "    npm install -g @anthropic-ai/claude-code@${CLAUDE_PIN}"
     fi
   fi
@@ -1198,7 +1202,7 @@ fi
 if [ -x "/home/linuxbrew/.linuxbrew/bin/brew" ]; then
   ensure_in_rc 'linuxbrew' 'eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"'
   eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"
-  ok "Linuxbrew PATH beallitva"
+  ok "$(_t inst.u055)"
 fi
 
 # XDG_RUNTIME_DIR + DBUS: headless szerveren automatikusan beallitjuk
@@ -1219,7 +1223,7 @@ fi'
   if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ] && [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
   fi
-  ok "XDG_RUNTIME_DIR / DBUS beallitva (headless)"
+  ok "$(_t inst.u056)"
 fi
 
 # Bun: no longer here. GROMZONOPROVIDER1108: it is installed after the channel choice ("bun-install" below), and only
@@ -1252,33 +1256,33 @@ fi
 # for operators who had followed step 2 below and run `claude setup-token`
 # first -- the correct user behaviour triggered the bug.
 if service_auth_present; then
-  ok "A telepites mar hordoz auth kulcsot (.env / store/.claude-oauth-token)"
+  ok "$(_t inst.u057)"
   scrub_secret_exports_from_rc
 else
   # INSTNONINTER1118: checked before any step; here only if the token vanished during the run. Never a prompt.
   if ni_on; then fail "$(_t ni.no_auth) $INSTALL_DIR/store/.claude-oauth-token"; fi
   if claude auth status &>/dev/null; then
-    echo -e "  ${ORANGE}A terminalod be van jelentkezve, de a SZOLGALTATASOK ehhez nem ferenek hozza.${NC}"
-    echo -e "  ${DIM}A systemd unitok csak a .env-et es a store/.claude-oauth-token-t olvassak.${NC}"
+    echo -e "$(_t inst.u058)"
+    echo -e "$(_t inst.u059)"
   else
-    echo -e "  ${ORANGE}Nincs aktiv Claude bejelentkezes.${NC}"
+    echo -e "$(_t inst.u060)"
   fi
   if [ "$IS_HEADLESS" = "true" ]; then
     echo ""
     if [ "$IS_WSL" = "true" ]; then
-      echo -e "  ${BLUE}WSL detektalva: a hatterszolgaltatasok csak tokent tudnak hasznalni.${NC}"
+      echo -e "$(_t inst.u061)"
     else
-      echo -e "  ${BLUE}Headless szerver detektalva (nincs DISPLAY).${NC}"
-      echo -e "  ${BLUE}Bongeszo-alapu bejelentkezes nem lehetseges.${NC}"
+      echo -e "$(_t inst.u062)"
+      echo -e "$(_t inst.u063)"
     fi
-    echo -e "  ${BOLD}Ajanlott: OAuth token (2) vagy API key (1).${NC}"
+    echo -e "$(_t inst.u064)"
     echo ""
   fi
   echo ""
-  echo -e "  Valassz bejelentkezesi modot:"
+  echo -e "$(_t inst.u065)"
   echo -e "  ${BOLD}1.${NC} API key ${DIM}(Anthropic Console -> fizeteses/pay-as-you-go)${NC}"
-  echo -e "  ${BOLD}2.${NC} OAuth token ${DIM}(Pro/Max elofizetes - tokennel egy masik geprol)${NC}"
-  echo -e "  ${BOLD}3.${NC} Kihagyas ${DIM}(kesobb allitod be)${NC}"
+  echo -e "$(_t inst.u066)"
+  echo -e "$(_t inst.u067)"
   echo ""
   if [ "$IS_HEADLESS" = "true" ]; then
     read -rp "$(_t prompt_auth_mode)" AUTH_MODE
@@ -1290,7 +1294,7 @@ else
 
   if [ "$AUTH_MODE" = "1" ]; then
     echo ""
-    echo -e "  ${DIM}API kulcsot itt talalod: https://console.anthropic.com/settings/keys${NC}"
+    echo -e "$(_t inst.u068)"
     _secret_echo_off
     read -p "  ANTHROPIC_API_KEY (sk-ant-...): " ANTHROPIC_API_KEY_INPUT
     _secret_echo_on
@@ -1299,20 +1303,20 @@ else
       remove_secret_export_from_rc ANTHROPIC_API_KEY
       ensure_secret_reader_in_rc ANTHROPIC_API_KEY "$INSTALL_DIR/.env" env
       CLAUDE_AUTH_ENV_LINE="ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY_INPUT}"
-      ok "ANTHROPIC_API_KEY beallitva"
+      ok "$(_t inst.u069)"
     else
-      warn "API key nem lett megadva, kihagyas."
+      warn "$(_t inst.u070)"
     fi
 
   elif [ "$AUTH_MODE" = "2" ]; then
     echo ""
-    echo -e "  ${ORANGE}Lepesek egy boengeszos gepen:${NC}"
-    echo -e "  ${BOLD}1.${NC} Nyiss egy terminalt egy olyan gepen ahol van bongeszo"
-    echo -e "  ${BOLD}2.${NC} Futtasd: ${BLUE}claude setup-token${NC}"
-    echo -e "  ${BOLD}3.${NC} A bongeszo megnyilik, jelentkezz be a Claude fiokoddal"
-    echo -e "  ${BOLD}4.${NC} Masold vissza ide a kiirt tokent:"
-    echo -e "  ${DIM}A token sk-ant-oat01- kezdetu. A bongeszoben megjeleno kod NEM a token:${NC}"
-    echo -e "  ${DIM}azt a setup-token ablakaba kell beirni, es utana a terminal irja ki a tokent.${NC}"
+    echo -e "$(_t inst.u071)"
+    echo -e "$(_t inst.u072)"
+    echo -e "$(_t inst.u400)"
+    echo -e "$(_t inst.u073)"
+    echo -e "$(_t inst.u074)"
+    echo -e "$(_t inst.u075)"
+    echo -e "$(_t inst.u076)"
     echo ""
     # Shape-check BEFORE the value is written anywhere. Without it any paste was
     # accepted -- typically the one-time code the browser shows during
@@ -1333,7 +1337,7 @@ else
         OAUTH_TOKEN_INPUT="$_tok"
         break
       fi
-      warn "Ez nem setup-token (nem sk-ant-oat01- kezdetu, vagy tul rovid). Probald ujra, vagy hagyd uresen a kihagyashoz."
+      warn "$(_t inst.u077)"
     done
     unset _tok _try
     if [ -n "$OAUTH_TOKEN_INPUT" ]; then
@@ -1343,12 +1347,12 @@ else
       CLAUDE_AUTH_ENV_LINE="CLAUDE_CODE_OAUTH_TOKEN=${OAUTH_TOKEN_INPUT}"
       # Ellenorzes
       if claude auth status &>/dev/null; then
-        ok "OAuth token elfogadva, bejelentkezes sikeres"
+        ok "$(_t inst.u078)"
       else
-        warn "Token beallitva, de az ellenorzes sikertelen -- ellenorizd a tokent."
+        warn "$(_t inst.u079)"
       fi
     else
-      warn "Token nem lett megadva, kihagyas."
+      warn "$(_t inst.u080)"
     fi
 
   else
@@ -1360,9 +1364,9 @@ else
     # flag to decide whether an install is finished or unfinished. It is not a
     # renunciation: completing the sign-in later stays available on request.
     CLAUDE_AUTH_DEFERRED=1
-    echo -e "  ${DIM}Kihagyva. Kesobb allitsd be:${NC}"
+    echo -e "$(_t inst.u081)"
     echo -e "  ${DIM}  export ANTHROPIC_API_KEY=sk-ant-...${NC}"
-    echo -e "  ${DIM}  vagy: claude setup-token (boengeszos gepen), majd export CLAUDE_CODE_OAUTH_TOKEN=...${NC}"
+    echo -e "$(_t inst.u401)"
   fi
 fi
 
@@ -1386,12 +1390,12 @@ echo -e "  ${DIM}Headless Claude Code teszt...${NC}"
 CLAUDE_PROBE_OUT=$(claude --print "ping" 2>&1) && CLAUDE_PROBE_EXIT=0 || CLAUDE_PROBE_EXIT=$?
 CLAUDE_PROBE_OUT=${CLAUDE_PROBE_OUT:0:200}
 if [ "$CLAUDE_PROBE_EXIT" -eq 0 ] && [ -n "$CLAUDE_PROBE_OUT" ]; then
-  ok "Az OPERATOR shelljebol futtathato a Claude Code (\`claude --print\` valaszolt)"
+  ok "$(_t inst.u082)"
 else
-  warn "Headless Claude Code probe SIKERTELEN. Az agent-letrehozas KESOBB EL fog hasalni."
-  echo -e "    ${DIM}Kimenet: ${CLAUDE_PROBE_OUT:-<ures>}${NC}"
-  echo -e "    ${DIM}Tipikus okok: nincs ervenyes auth, halozati problema, regi claude CLI.${NC}"
-  echo -e "    ${DIM}Javitas: \`claude --version\` -> \`claude /login\` (vagy ANTHROPIC_API_KEY/CLAUDE_CODE_OAUTH_TOKEN beallitas) -> \`claude --print \"ping\"\` ujra.${NC}"
+  warn "$(_t inst.u402)"
+  echo -e "$(_t inst.u083)"
+  echo -e "$(_t inst.u084)"
+  echo -e "$(_t inst.u085)"
 fi
 
 # Ensure ~/.claude directory tree has correct ownership and permissions.
@@ -1449,7 +1453,7 @@ try:
 except Exception:
     pass
 PYEOF
-echo -e "  ${GREEN}✓${NC} Claude Code first-run beallitas kesz"
+echo -e "$(_t inst.u403)"
 
 INSTALL_STEP="personal-info"
 # ─────────────────────────────────────────────
@@ -1467,13 +1471,13 @@ CHAT_ID="0"
 if [ "$IS_HEADLESS" = "true" ]; then
   echo ""
   echo -e "${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-  echo -e "${ORANGE}  FIGYELEM: VPS / cloud szerver detektalva${NC}"
-  echo -e "${ORANGE}  Ha a claude.ai fiokodban sok MCP connector van${NC}"
-  echo -e "${ORANGE}  engedelyezve, a headless session megprobalja betolteni${NC}"
-  echo -e "${ORANGE}  mindet, ami instabilitast okozhat.${NC}"
+  echo -e "$(_t inst.u086)"
+  echo -e "$(_t inst.u404)"
+  echo -e "$(_t inst.u087)"
+  echo -e "$(_t inst.u088)"
   echo ""
-  echo -e "  ${BOLD}Javasoljuk:${NC} lepj be a claude.ai Settings oldalara es"
-  echo -e "  tiltsd le a felesleges MCP-ket telepites elott."
+  echo -e "$(_t inst.u089)"
+  echo -e "$(_t inst.u090)"
   echo -e "${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
   ni_answer CONTINUE_MCP fixed "" i ||
   read -rp "$(_t prompt_vps_continue)" CONTINUE_MCP
@@ -1490,9 +1494,9 @@ fi
 
 # Channel provider setup
 echo ""
-echo -e "${BOLD}  Csatorna beallitas${NC}"
-echo -e "${DIM}  Melyik csatornan kommunikaljon az AI asszisztensed?${NC}"
-echo -e "  ${BOLD}1.${NC} Telegram (alapertelmezett)"
+echo -e "$(_t inst.u091)"
+echo -e "$(_t inst.u092)"
+echo -e "$(_t inst.u093)"
 echo -e "  ${BOLD}2.${NC} Slack"
 echo -e "  ${BOLD}3.${NC} Discord"
 echo -e "  ${BOLD}4.${NC} $(_t channel_option_gromzo)"
@@ -1514,7 +1518,7 @@ elif [ "$PROVIDER_CHOICE" = "5" ] || [ "$PROVIDER_CHOICE" = "teams" ]; then
 else
   CHANNEL_PROVIDER="telegram"
 fi
-ok "Csatorna: $CHANNEL_PROVIDER"
+ok "$(_t inst.u094)"
 
 # INSTTOKEN807: probe the freshly entered bot token BEFORE anything is written.
 # Warn-only (advisory), for two hard reasons: a network hiccup must not block
@@ -1540,29 +1544,29 @@ probe_telegram_token() {
   case "${_ptt_t%%:*}" in *[!0-9]*) _ptt_bad=1 ;; esac
   case "${_ptt_t#*:}" in *[!A-Za-z0-9_-]*) _ptt_bad=1 ;; esac
   if [ "$_ptt_bad" = 1 ]; then
-    warn "A megadott bot token alakja ERVENYTELEN (szamok, kettospont, betuk; pl. 123456789:AAF...)."
-    echo -e "    ${DIM}Ellenorizd a @BotFather-tol kapott tokent. A telepites folytatodik, de a bot ezzel a tokennel nem fog valaszolni.${NC}"
+    warn "$(_t inst.u095)"
+    echo -e "$(_t inst.u096)"
     return 0
   fi
   _ptt_me="$(printf 'url = "%s"\n' "https://api.telegram.org/bot${_ptt_t}/getMe" | curl -s --max-time 8 -K - 2>/dev/null)" || return 0
   case "$_ptt_me" in
     *'"ok":true'*) : ;;
     *'"ok":false'*)
-      warn "A megadott bot token ERVENYTELEN (a Telegram getMe elutasitotta)."
-      echo -e "    ${DIM}Ellenorizd a @BotFather-tol kapott tokent. A telepites folytatodik, de a bot ezzel a tokennel nem fog valaszolni.${NC}"
+      warn "$(_t inst.u097)"
+      echo -e "$(_t inst.u096)"
       return 0 ;;
     *) return 0 ;;
   esac
   _ptt_wh="$(printf 'url = "%s"\n' "https://api.telegram.org/bot${_ptt_t}/getWebhookInfo" | curl -s --max-time 8 -K - 2>/dev/null)" || return 0
   case "$_ptt_wh" in
     *'"url":"http'*)
-      warn "A bot token ervenyes, de a bot WEBHOOKRA van kotve -- a Marveen poller igy nem tud ra csatlakozni."
-      echo -e "    ${DIM}Teendo: nyisd meg bongeszoben: https://api.telegram.org/bot<A-TOKENED>/deleteWebhook${NC}"
-      echo -e "    ${DIM}vagy keszits uj botot a @BotFather-nel, es futtasd ujra a telepitot azzal.${NC}"
+      warn "$(_t inst.u098)"
+      echo -e "$(_t inst.u099)"
+      echo -e "$(_t inst.u100)"
       return 0 ;;
   esac
-  echo -e "    ${DIM}Nem ellenorizheto, hogy mas gep hasznalja-e ezt a botot; ha igen, a ket poller utkozni fog.${NC}"
-  echo -e "    ${DIM}Egy tokent egyszerre csak egy telepites hasznalhat: ha a bot mashol is fut, allitsd le ott, vagy keszits uj botot.${NC}"
+  echo -e "$(_t inst.u101)"
+  echo -e "$(_t inst.u102)"
   return 0
 }
 
@@ -1583,11 +1587,11 @@ _teams_tty() { [ -t 0 ]; } # a terminal on stdin: only there is echo switched of
 
 if [ "$CHANNEL_PROVIDER" = "telegram" ]; then
   echo ""
-  echo -e "${DIM}  Az AI asszisztensed Telegramon kommunikal veled.${NC}"
-  echo -e "${DIM}  1. Nyisd meg a @BotFather-t a Telegramban${NC}"
-  echo -e "${DIM}  2. Ird be: /newbot${NC}"
-  echo -e "${DIM}  3. Adj nevet a botodnak${NC}"
-  echo -e "${DIM}  4. Masold ide a kapott tokent:${NC}"
+  echo -e "$(_t inst.u103)"
+  echo -e "$(_t inst.u104)"
+  echo -e "$(_t inst.u105)"
+  echo -e "$(_t inst.u106)"
+  echo -e "$(_t inst.u107)"
   echo ""
   _secret_echo_off
   ni_answer BOT_TOKEN file MARVEEN_TELEGRAM_TOKEN_FILE ||
@@ -1596,13 +1600,13 @@ if [ "$CHANNEL_PROVIDER" = "telegram" ]; then
   probe_telegram_token "$BOT_TOKEN"
 elif [ "$CHANNEL_PROVIDER" = "discord" ]; then
   echo ""
-  echo -e "${DIM}  Az AI asszisztensed Discordon kommunikal veled.${NC}"
-  echo -e "${DIM}  1. Hozz letre egy alkalmazast: discord.com/developers/applications${NC}"
-  echo -e "${DIM}  2. Bot fulon: Add Bot, majd masold ki a Tokent${NC}"
+  echo -e "$(_t inst.u108)"
+  echo -e "$(_t inst.u109)"
+  echo -e "$(_t inst.u405)"
   echo -e "${DIM}  3. Privileged Gateway Intents: kapcsold be a MESSAGE CONTENT INTENT-et${NC}"
-  echo -e "${DIM}  4. OAuth2 > URL Generator: bot scope, majd hivd meg a szerveredre${NC}"
-  echo -e "${DIM}  5. Masold ki a csatorna ID-jet (Developer Mode > jobb klikk > Copy Channel ID)${NC}"
-  echo -e "${DIM}  6. Sajat (operator) user ID: jobb klikk a nevedre > Copy User ID${NC}"
+  echo -e "$(_t inst.u406)"
+  echo -e "$(_t inst.u407)"
+  echo -e "$(_t inst.u408)"
   echo ""
   _secret_echo_off
   ni_answer DISCORD_BOT_TOKEN file MARVEEN_DISCORD_BOT_TOKEN_FILE ||
@@ -1611,8 +1615,8 @@ elif [ "$CHANNEL_PROVIDER" = "discord" ]; then
   ni_answer DISCORD_CHANNEL_ID value MARVEEN_DISCORD_CHANNEL_ID ||
   read -rp "$(_t prompt_discord_channel_id)" DISCORD_CHANNEL_ID
   echo ""
-  echo -e "${DIM}  Az operator user ID-re a parositashoz kell: amikor egy uj felhasznalo${NC}"
-  echo -e "${DIM}  DM-et ir a botnak, a bot ezen az ID-n ertesit teged jovahagyasert.${NC}"
+  echo -e "$(_t inst.u110)"
+  echo -e "$(_t inst.u111)"
   ni_answer OPERATOR_DISCORD_USER_ID value MARVEEN_DISCORD_USER_ID ||
   read -rp "$(_t prompt_discord_user_id)" OPERATOR_DISCORD_USER_ID
 elif [ "$CHANNEL_PROVIDER" = "teams" ]; then
@@ -1621,10 +1625,10 @@ elif [ "$CHANNEL_PROVIDER" = "teams" ]; then
   # Bridge's headless derive can turn it into its env preset; the secret is not echoed (stty, a no-op without a
   # terminal) and is never printed. Empty = set up later with the plugin's setup-azure-bot.sh --env-file.
   echo ""
-  echo -e "${DIM}  Az AI asszisztensed Microsoft Teamsen kommunikal veled, egy Azure Boton at.${NC}"
-  echo -e "${DIM}  Ha mar van Azure Botod: add meg az alkalmazas (App ID), a tenant es a titkos kulcs ertekeit.${NC}"
-  echo -e "${DIM}  Ha meg nincs: hagyd uresen, a bot a telepites utan a Teams-bovitmeny${NC}"
-  echo -e "${DIM}  setup-azure-bot.sh szkriptjevel hozhato letre (Teams-bekotesi sugo).${NC}"
+  echo -e "$(_t inst.u112)"
+  echo -e "$(_t inst.u409)"
+  echo -e "$(_t inst.u113)"
+  echo -e "$(_t inst.u114)"
   echo ""
   ni_answer TEAMS_BOT_APP_ID value MARVEEN_TEAMS_BOT_APP_ID ||
   read -rp "$(_t prompt_teams_app_id)" TEAMS_BOT_APP_ID
@@ -1657,20 +1661,20 @@ elif [ "$CHANNEL_PROVIDER" = "teams" ]; then
     unset _teams_prev_traps _teams_prev_exit
     echo ""
     TEAMS_BOT_APP_PASSWORD="$(_teams_clean "$TEAMS_BOT_APP_PASSWORD")"
-    _teams_uuid "$TEAMS_BOT_APP_ID" || warn "Az App ID nem GUID alaku (pl. 11111111-2222-3333-4444-555555555555). Ellenorizd az Entra-alkalmazasnal."
-    _teams_uuid "$TEAMS_BOT_TENANT_ID" || warn "A Tenant ID nem GUID alaku. Ellenorizd: az login utan az account show --query tenantId."
-    [ -n "$TEAMS_BOT_APP_PASSWORD" ] || warn "A titkos kulcs ures: a bot igy nem tud valaszolni. Kesobb a setup-azure-bot.sh --env-file potolja."
+    _teams_uuid "$TEAMS_BOT_APP_ID" || warn "$(_t inst.u115)"
+    _teams_uuid "$TEAMS_BOT_TENANT_ID" || warn "$(_t inst.u116)"
+    [ -n "$TEAMS_BOT_APP_PASSWORD" ] || warn "$(_t inst.u117)"
   fi
 elif [ "$CHANNEL_PROVIDER" = "gromzo" ]; then
   # GROMZONOPROVIDER1108: no bot, no token: the Gromzo channel is connected later from the Marveen Bridge (Gromzo
   # wizard), through the local marveen-mxd.
   echo ""
-  echo -e "${DIM}  Az AI asszisztensed a Gromzo alkalmazason at kommunikal veled; bot-token nem kell.${NC}"
-  echo -e "${DIM}  A Gromzot a Marveen Bridge-ben kotod be a telepites utan.${NC}"
+  echo -e "$(_t inst.u118)"
+  echo -e "$(_t inst.u119)"
 else
   echo ""
-  echo -e "${DIM}  Az AI asszisztensed Slack-en kommunikal veled.${NC}"
-  echo -e "${DIM}  1. Hozz letre egy Slack App-ot: api.slack.com/apps${NC}"
+  echo -e "$(_t inst.u120)"
+  echo -e "$(_t inst.u121)"
   echo -e "${DIM}  2. Engedeld a Socket Mode-ot${NC}"
   echo -e "${DIM}  3. OAuth & Permissions > Bot Token Scopes:${NC}"
   echo -e "${DIM}     app_mentions:read, channels:history, channels:join,${NC}"
@@ -1678,7 +1682,7 @@ else
   echo -e "${DIM}     groups:history, im:history, reactions:write, users:read${NC}"
   echo -e "${DIM}  4. Event Subscriptions > Bot Events:${NC}"
   echo -e "${DIM}     app_mention, message.channels, message.groups, message.im${NC}"
-  echo -e "${DIM}  5. Installald a workspace-be${NC}"
+  echo -e "$(_t inst.u122)"
   echo ""
   _secret_echo_off
   ni_answer SLACK_BOT_TOKEN file MARVEEN_SLACK_BOT_TOKEN_FILE ||
@@ -1726,12 +1730,12 @@ case "$CHANNEL_PROVIDER" in
   # EE2392D3: teams too: the Teams plugin's .mcp.json starts its server with `bun run ... start`.
   telegram|discord|teams)
     if command -v bun &>/dev/null; then
-      ok "bun mar telepitve: $(bun --version)"
+      ok "$(_t inst.u410)"
     else
       # unzip -- a Bun hivatalos telepitoje ezzel csomagolja ki a binarist; nincs alapertelmezetten telepitve friss WSL distrokon,
       # nelkule "error: unzip is required to install bun"-nal elhasal.
       command -v unzip &>/dev/null || pkg_install_noninteractive unzip || true
-      echo -e "  Bun telepitese (${CHANNEL_PROVIDER} plugin fuggoseg)..."
+      echo -e "$(_t inst.u123)"
       # BUNTIMEOUT1108: time limits, retries, the vendor's own error lines, the npm fallback, and a stop with the reason.
       _install_bun
     fi
@@ -1739,7 +1743,7 @@ case "$CHANNEL_PROVIDER" in
     ensure_in_rc '.bun/bin' 'export PATH="$BUN_INSTALL/bin:$PATH"'
     ;;
   *)
-    ok "Bun nem kell (${CHANNEL_PROVIDER}: a csatorna Node-on fut)"
+    ok "$(_t inst.u124)"
     ;;
 esac
 
@@ -1761,10 +1765,10 @@ echo -e "  npm install..."
 _NPM_CI_LOG=$(mktemp)
 if ! npm ci --loglevel warn 2>"$_NPM_CI_LOG"; then
   if ! npm install --loglevel warn; then
-    echo -e "  ${DIM}--- npm ci kimenet ---${NC}"
+    echo -e "$(_t inst.u125)"
     cat "$_NPM_CI_LOG" >&2
     rm -f "$_NPM_CI_LOG"
-    fail "npm install sikertelen. Ellenorizd a fenti hibauzeneteket (pl. node-gyp OOM a better-sqlite3 forditasakor)."
+    fail "$(_t inst.u126)"
   fi
   # INSTALLDIRTYTREE1103: the fallback may rewrite the tracked lock into npm's
   # canonical form; restore it so the fresh install leaves a clean tree (the
@@ -1772,14 +1776,14 @@ if ! npm ci --loglevel warn 2>"$_NPM_CI_LOG"; then
   git -C "$INSTALL_DIR" checkout -q -- package-lock.json 2>/dev/null || true
 fi
 rm -f "$_NPM_CI_LOG"
-ok "npm csomagok telepitve"
+ok "$(_t inst.u127)"
 
 INSTALL_STEP="typescript-build"
-echo -e "  TypeScript forditas..."
+echo -e "$(_t inst.u411)"
 if ! npm run build --loglevel warn; then
-  fail "TypeScript forditas sikertelen. Ellenorizd a hibauzeneteket fentebb."
+  fail "$(_t inst.u128)"
 fi
-ok "TypeScript leforditva"
+ok "$(_t inst.u412)"
 
 # Stamp the build-marker after a successful fresh-install build, mirroring the
 # update.sh self-heal (dist/.built-commit records the commit dist was built
@@ -1796,12 +1800,12 @@ fi
 
 mkdir -p "$INSTALL_DIR/store"
 mkdir -p "$INSTALL_DIR/agents"
-ok "Konyvtarak letrehozva"
+ok "$(_t inst.u129)"
 
 INSTALL_STEP="configuration"
 # .env letrehozasa
 echo ""
-echo -e "${BOLD}  Konfiguracio letrehozasa...${NC}"
+echo -e "$(_t inst.u130)"
 
 # Create or UPDATE .env -- MERGE, never replace (card 8290FF71). The old
 # cat> heredoc regenerated the file on every run, silently dropping every
@@ -1934,7 +1938,7 @@ chmod 600 "$INSTALL_DIR/.env"
 if [ -n "${OAUTH_TOKEN_INPUT:-}" ] && printf '%s' "$OAUTH_TOKEN_INPUT" | grep -Eq '^sk-ant-oat01-[A-Za-z0-9_-]{40,}$'; then
   mkdir -p "$INSTALL_DIR/store"
   (umask 077 && printf '%s' "$OAUTH_TOKEN_INPUT" > "$INSTALL_DIR/store/.claude-oauth-token")
-  ok "Fleet setup-token eltarolva (store/.claude-oauth-token) -- per-agent izolacio aktiv"
+  ok "$(_t inst.u413)"
   # Point the MAIN agent at an isolated config dir too, not just the
   # sub-agents. Without this the main bot keeps the shared ~/.claude and
   # authenticates from whatever refreshes that root -- on Linux the shared
@@ -1951,7 +1955,7 @@ if [ -n "${OAUTH_TOKEN_INPUT:-}" ] && printf '%s' "$OAUTH_TOKEN_INPUT" | grep -E
   # deliberate MAIN_AGENT_ISOLATED_CONFIG=0 stands.
   env_set_if_absent MAIN_AGENT_ISOLATED_CONFIG 1
 fi
-ok ".env letrehozva (chmod 600)"
+ok "$(_t inst.u131)"
 
 # ── Fail-closed auth gate ────────────────────────────────────────────────────
 # Until now nothing verified that the AGENTS will actually be able to log in.
@@ -1983,7 +1987,7 @@ else
   # token; a predictable one another local user created first could carry a settings.json whose hooks run commands
   # with it. Without a private dir the probe is skipped and the state is UNKNOWN (said below).
   _probe_cfg="$(mktemp -d 2>/dev/null)" || _probe_cfg=""
-  [ -n "$_probe_cfg" ] || warn "Az auth-proba kimarad: nem tudtam privat ideiglenes konyvtarat letrehozni (mktemp -d)."
+  [ -n "$_probe_cfg" ] || warn "$(_t inst.u132)"
   _probe_out=""
   _probe_rc=1
   if [ -n "$_probe_cfg" ] && command -v claude >/dev/null 2>&1; then
@@ -2013,20 +2017,20 @@ unset _svc_token _svc_apikey
 
 case "$INSTALL_AUTH_STATE" in
   OK)
-    ok "Auth ellenorizve a SZOLGALTATASOK utjan (izolalt konfig + a unitok hitelesitoje)"
+    ok "$(_t inst.u133)"
     ;;
   UNKNOWN)
-    warn "Az auth-ot NEM tudtam ellenorizni (nincs futtathato claude vagy nincs halozat)."
-    echo -e "    ${DIM}A telepites folytatodik, de az ugynokok indulasa nincs igazolva.${NC}"
-    echo -e "    ${DIM}Ellenorzes kesobb: ${BLUE}bash \"$INSTALL_DIR/scripts/doctor.sh\"${NC}"
+    warn "$(_t inst.u134)"
+    echo -e "$(_t inst.u135)"
+    echo -e "$(_t inst.u136)"
     ;;
   *)
-    warn "AZ UGYNOKOK IGY NEM FOGNAK ELINDULNI: a telepites nem hordoz mukodo auth kulcsot."
-    echo -e "    ${DIM}A szolgaltatasok CSAK ezt a ket helyet olvassak:${NC}"
-    echo -e "    ${DIM}  - $INSTALL_DIR/.env  (CLAUDE_CODE_OAUTH_TOKEN vagy ANTHROPIC_API_KEY)${NC}"
+    warn "$(_t inst.u137)"
+    echo -e "$(_t inst.u138)"
+    echo -e "$(_t inst.u414)"
     echo -e "    ${DIM}  - $INSTALL_DIR/store/.claude-oauth-token${NC}"
-    echo -e "    ${DIM}Ha a terminalodban mukodik a claude, az NEM eleg: a systemd unit${NC}"
-    echo -e "    ${DIM}nem olvassa a ~/.bashrc-t es a ~/.claude credentialt.${NC}"
+    echo -e "$(_t inst.u139)"
+    echo -e "$(_t inst.u140)"
     echo -e "    ${BOLD}Javitas most: ${BLUE}bash \"$INSTALL_DIR/scripts/auth.sh\"${NC}"
     ;;
 esac
@@ -2044,18 +2048,18 @@ if [ -f "$INSTALL_DIR/templates/CLAUDE.md.template" ]; then
   RENDER_CHAT_ID="$CHAT_ID" RENDER_TIMEZONE="$(. "$INSTALL_DIR/scripts/lib/install-tz.sh"; z="$(install_tz "$INSTALL_DIR")"; printf '%s' "${z:-UTC}")" \
     render_persona_file "$(. "$INSTALL_DIR/scripts/lib/persona-template.sh"; persona_template "$INSTALL_DIR" CLAUDE.md.template decide)" "$INSTALL_DIR/CLAUDE.md" \
     || fail "CLAUDE.md could not be rendered from its template; nothing was written"
-  ok "CLAUDE.md generalva"
+  ok "$(_t inst.u141)"
 else
-  warn "CLAUDE.md.template nem talalhato, CLAUDE.md nem generalhato"
+  warn "$(_t inst.u142)"
 fi
 
 # SOUL.md generalasa template-bol (personality definition for the main agent).
 if [ -f "$INSTALL_DIR/templates/SOUL.md.template" ] && [ ! -f "$INSTALL_DIR/SOUL.md" ]; then
   render_persona_file "$(. "$INSTALL_DIR/scripts/lib/persona-template.sh"; persona_template "$INSTALL_DIR" SOUL.md.template decide)" "$INSTALL_DIR/SOUL.md" \
     || fail "SOUL.md could not be rendered from its template; nothing was written"
-  ok "SOUL.md generalva"
+  ok "$(_t inst.u415)"
 elif [ ! -f "$INSTALL_DIR/templates/SOUL.md.template" ] && [ ! -f "$INSTALL_DIR/SOUL.md" ]; then
-  warn "SOUL.md.template nem talalhato, SOUL.md nem generalhato"
+  warn "$(_t inst.u416)"
 fi
 
 # Default scheduled tasks scaffoldolasa ~/.claude/scheduled-tasks/ ala. A
@@ -2087,7 +2091,7 @@ if [ -d "$SCHED_TPL_DIR" ]; then
       done
     done
     INSTALL_SCHED_REGISTER="${INSTALL_SCHED_REGISTER:-} $task_name"
-    ok "Utemezett feladat scaffoldolva: $task_name"
+    ok "$(_t inst.u143)"
   done
 fi
 
@@ -2148,7 +2152,7 @@ if [ -d "$SEED_SCHED_DIR" ]; then
     STATE_FILE="$INSTALL_DIR/store/kanban-audit-state.json"
     if [ ! -f "$STATE_FILE" ]; then
       echo '{"last_audit_at":null}' > "$STATE_FILE"
-      ok "kanban-audit state inicializalva"
+      ok "$(_t inst.u144)"
     fi
   fi
 fi
@@ -2170,7 +2174,7 @@ BB_TARGET_TI="$HOME/.claude/tools/bumblebee-threat-intel"
 if [ -d "$BB_SEED_TI" ] && [ ! -d "$BB_TARGET_TI" ]; then
   mkdir -p "$BB_TARGET_TI"
   cp "$BB_SEED_TI"/*.json "$BB_TARGET_TI/" 2>/dev/null
-  ok "Bumblebee threat-intel katalogusok telepitve"
+  ok "$(_t inst.u145)"
 fi
 
 # Seed config: copy default config files into store/ (idempotent: never overwrite)
@@ -2286,7 +2290,7 @@ if [ "$CHANNEL_PROVIDER" = "teams" ]; then
   TEAMS_MANAGED_FILE="/etc/claude-code/managed-settings.json" # fixed: a root write never takes its target from the environment
   # shellcheck disable=SC2086
   if managed_allows_all "$TEAMS_MANAGED_FILE" $TEAMS_ALLOWLIST_PLUGINS; then
-    ok "Teams engedelyezve a managed-settings allowlistben ($TEAMS_MANAGED_FILE)"
+    ok "$(_t inst.u146)"
   else
     managed_settings_notice
     _ms_priv=""
@@ -2298,10 +2302,10 @@ if [ "$CHANNEL_PROVIDER" = "teams" ]; then
     # policy from the session (maintainer finding on the OR-umask version: 077|022=077).
     if $_ms_priv mkdir -p -m 0755 "$(dirname "$TEAMS_MANAGED_FILE")" 2>/dev/null \
       && $_ms_priv python3 -I "$INSTALL_DIR/scripts/lib/managed-settings-write.py" "$TEAMS_MANAGED_FILE" --create "${_ms_args[@]}"; then
-      ok "Teams engedelyezve a managed-settings allowlistben ($TEAMS_MANAGED_FILE)"
+      ok "$(_t inst.u146)"
     else
-      warn "A managed-settings allowlist nem volt frissitheto, a fajl ERINTETLEN maradt. Teams nelkule a bot nem valaszol."
-      echo -e "  ${DIM}Kezi potlas (root):${NC}"
+      warn "$(_t inst.u147)"
+      echo -e "$(_t inst.u148)"
       echo -e "  ${DIM}  sudo python3 -I $INSTALL_DIR/scripts/lib/managed-settings-write.py $TEAMS_MANAGED_FILE --create ${_ms_args[*]}${NC}"
     fi
     unset _ms_priv _ms_args _p
@@ -2313,7 +2317,7 @@ fi
 # Gromzo step (marveen-mxd's payload).
 if [ "$CHANNEL_PROVIDER" = "gromzo" ]; then
   PLUGIN_ID=""
-  ok "Gromzo: a csatorna-plugint a Bridge Gromzo-lepese hozza (itt nincs mit telepiteni)"
+  ok "$(_t inst.u149)"
 elif [ "$CHANNEL_PROVIDER" = "telegram" ]; then
   PLUGIN_MARKETPLACE="anthropics/claude-plugins-official"
   PLUGIN_ID="telegram@claude-plugins-official"
@@ -2335,19 +2339,19 @@ fi
 if [ -z "$PLUGIN_ID" ]; then
   :
 else
-echo -e "  ${CHANNEL_PROVIDER} plugin telepites..."
+echo -e "$(_t inst.u150)"
 claude plugin marketplace add "$PLUGIN_MARKETPLACE" 2>/dev/null || true
 if claude plugin install "$PLUGIN_ID" 2>/dev/null; then
-  ok "${CHANNEL_PROVIDER} plugin telepitve"
+  ok "$(_t inst.u151)"
 else
-  echo -e "  ${ORANGE}Elso probalkozas sikertelen, ujraprobalok...${NC}"
+  echo -e "$(_t inst.u152)"
   sleep 2
   if claude plugin install "$PLUGIN_ID" 2>/dev/null; then
-    ok "${CHANNEL_PROVIDER} plugin telepitve (masodik probalkozesal)"
+    ok "$(_t inst.u153)"
   else
-    echo -e "  ${RED}✗${NC} ${CHANNEL_PROVIDER} plugin telepites sikertelen."
-    echo -e "  ${DIM}  (Lehetseges ok: Claude meg nincs bejelentkezve)${NC}"
-    echo -e "  Bejelentkezes utan futtasd:"
+    echo -e "$(_t inst.u154)"
+    echo -e "$(_t inst.u155)"
+    echo -e "$(_t inst.u156)"
     echo -e "  ${BLUE}claude plugin install ${PLUGIN_ID}${NC}"
     echo ""
   fi
@@ -2368,7 +2372,7 @@ SKILLS_DIR="$HOME/.claude/skills"
 if [ -d "$INSTALL_DIR/skills/skill-factory" ]; then
   mkdir -p "$SKILLS_DIR/skill-factory"
   cp -r "$INSTALL_DIR/skills/skill-factory/"* "$SKILLS_DIR/skill-factory/"
-  ok "skill-factory telepitve"
+  ok "$(_t inst.u417)"
 fi
 
 # Seed skills: fleet-level skills from seed-skills/ into ~/.claude/skills/
@@ -2408,7 +2412,7 @@ if [ -d "$SEED_SKILLS_DIR" ]; then
     SEED_NEW=$((SEED_NEW + 1))
   done
   if [ "$SEED_NEW" -gt 0 ] || [ "$SEED_SKIP" -gt 0 ]; then
-    ok "Seed skills: ${SEED_NEW} uj, ${SEED_SKIP} kihagyva (mar letezik)"
+    ok "$(_t inst.u418)"
   fi
 fi
 
@@ -2434,14 +2438,14 @@ if [ -z "$OLLAMA_API" ] && [ -f "$INSTALL_DIR/.env" ]; then
 fi
 OLLAMA_API="${OLLAMA_API:-http://localhost:11434}"
 
-echo -e "  Ollama ellenorzese (szemantikus memoria kereseshez)..."
+echo -e "$(_t inst.u157)"
 if curl -s --max-time 5 "${OLLAMA_API}/api/version" &>/dev/null; then
   # Answering already: nothing to install, wherever it happens to run.
-  ok "ollama elerheto (${OLLAMA_API})"
+  ok "$(_t inst.u158)"
 elif command -v ollama &>/dev/null; then
-  ok "ollama mar telepitve"
+  ok "$(_t inst.u419)"
 else
-  echo -e "  Ollama telepitese..."
+  echo -e "$(_t inst.u159)"
   # Az ollama telepitoje sudo-val ir a /usr/local/bin-be es allit be systemd service-t.
   # Elore gyorsitotarazzuk a sudo hitelesitest, hogy a gyermek-script sudo prompt-ja ne bukjon el.
   sudo -v 2>/dev/null || true
@@ -2451,10 +2455,10 @@ else
   # NEM fatalis: ha az ollama telepitoje hibara fut (pl. sudo, halozat, WSL),
   # csak figyelmeztetunk es kihagyjuk a szemantikus memoria lepest -- a telepito megy tovabb.
   if curl -fsSL https://ollama.com/install.sh | sh; then
-    ok "ollama telepitve"
+    ok "$(_t inst.u160)"
   else
-    warn "ollama telepitese sikertelen -- a szemantikus memoria kereses kimarad."
-    echo -e "  ${DIM}Kesobb kezzel: sudo -v && curl -fsSL https://ollama.com/install.sh | sh${NC}"
+    warn "$(_t inst.u161)"
+    echo -e "$(_t inst.u162)"
   fi
 fi
 
@@ -2488,14 +2492,14 @@ ollama_pull() {
   # install at step "ollama-whisper". So skip -- non-fatal -- whenever the API is
   # not answering, instead of trying a pull that cannot work.
   if ! curl -s --max-time 5 "${OLLAMA_API}/api/version" &>/dev/null; then
-    warn "ollama API nem valaszol (${OLLAMA_API}) -- $model letoltese kimarad (a szolgaltatas nem all fel). Kesobb: ollama serve && ollama pull $model"
+    warn "$(_t inst.u163)"
     return 0
   fi
   if curl -s --max-time 5 "${OLLAMA_API}/api/tags" | grep -q "\"$model\""; then
-    ok "$model mar letoltve"
+    ok "$(_t inst.u420)"
     return 0
   fi
-  echo -e "  $model letoltese ($size)..."
+  echo -e "$(_t inst.u164)"
   local status
   # `|| status=""` is load-bearing under `set -e`: a command-substitution
   # assignment aborts the script when its pipeline exits non-zero (empty body ->
@@ -2506,9 +2510,9 @@ ollama_pull() {
     -d "{\"model\": \"$model\", \"stream\": false}" |
     python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('status','?'))" 2>/dev/null) || status=""
   if [ "$status" = "success" ]; then
-    ok "$model kesz"
+    ok "$(_t inst.u165)"
   else
-    warn "$model letoltese sikertelen (status: ${status:-<ures valasz>}) -- kezzel: ollama pull $model"
+    warn "$(_t inst.u166)"
   fi
 }
 
@@ -2518,19 +2522,19 @@ fi  # command -v ollama
 
 # --- Whisper (opcionalis) ---
 echo ""
-echo -e "  Whisper telepites (beszed -> szoveg leirat, opcionalis)..."
+echo -e "$(_t inst.u167)"
 if command -v whisper &>/dev/null; then
-  ok "whisper mar telepitve"
+  ok "$(_t inst.u421)"
 else
   ni_answer DO_WHISPER yn MARVEEN_WHISPER n ||
   read -rp "$(_t prompt_whisper)" DO_WHISPER
   DO_WHISPER=${DO_WHISPER:-n}
   if [[ "$DO_WHISPER" == [iIyYjJ] ]]; then # ISSUE3219Y: the English prompt asks (y/n)
     pipx install openai-whisper 2>/dev/null &&
-      ok "openai-whisper telepitve" ||
-      warn "whisper telepites sikertelen (kezzel: pipx install openai-whisper)"
+      ok "$(_t inst.u168)" ||
+      warn "$(_t inst.u169)"
   else
-    echo -e "  ${DIM}Kihagyva. Kesobb: pipx install openai-whisper${NC}"
+    echo -e "$(_t inst.u170)"
   fi
 fi
 
@@ -2553,7 +2557,7 @@ _go_version_ok() {
 if _go_version_ok; then
   ok "$(go version | grep -oE 'go[0-9]+\.[0-9.]+')"
 else
-  echo -e "  ${ORANGE}!${NC} Go >= 1.25 szukseges -- telepites..."
+  echo -e "$(_t inst.u171)"
   _GO_INSTALLED=false
   # 1. snap (Ubuntu/Debian desktop, Fedora, Nobara)
   if command -v snap &>/dev/null; then
@@ -2561,12 +2565,12 @@ else
     if sudo snap install go --classic 2>/dev/null; then
       export PATH="/snap/bin:$PATH"
       _GO_INSTALLED=true
-      ok "Go telepitve (snap)"
+      ok "$(_t inst.u172)"
     fi
   fi
   # 2. Hivatalos tarball fallback (ha snap nem elerheto vagy sikertelen)
   if [ "$_GO_INSTALLED" = "false" ]; then
-    echo -e "  Hivatalos Go tarball letoltese (go.dev/dl)..."
+    echo -e "$(_t inst.u173)"
     _ARCH=$(uname -m)
     case "$_ARCH" in
       x86_64)  _GOARCH="amd64" ;;
@@ -2587,45 +2591,45 @@ else
           export PATH="$PATH:/usr/local/go/bin"
           ensure_in_rc '/usr/local/go/bin' 'export PATH="$PATH:/usr/local/go/bin"'
           _GO_INSTALLED=true
-          ok "Go telepitve (/usr/local/go): ${_GOVERSION}"
+          ok "$(_t inst.u174)"
         else
-          echo -e "  ${RED}✗${NC} Go tarball kicsomagolas sikertelen."
+          echo -e "$(_t inst.u175)"
         fi
         rm -f "/tmp/${_GOTAR}"
       else
-        echo -e "  ${RED}✗${NC} Go tarball letoltes sikertelen."
+        echo -e "$(_t inst.u176)"
       fi
     else
-      echo -e "  ${RED}✗${NC} Ismeretlen CPU architektura ($_ARCH) -- Go nem telepitheto automatikusan."
+      echo -e "$(_t inst.u177)"
     fi
   fi
   if [ "$_GO_INSTALLED" = "false" ]; then
-    echo -e "  ${ORANGE}!${NC} Go telepites sikertelen -- bumblebee kihagyva."
-    echo -e "  ${DIM}  Kezzel: sudo snap install go --classic  VAGY  https://go.dev/dl${NC}"
+    echo -e "$(_t inst.u178)"
+    echo -e "$(_t inst.u179)"
   fi
 fi
 
 BUMBLEBEE_BIN="$HOME/.local/bin/bumblebee"
 if [ -x "$BUMBLEBEE_BIN" ]; then
-  ok "bumblebee mar telepitve ($BUMBLEBEE_BIN)"
+  ok "$(_t inst.u422)"
 elif _go_version_ok; then
-  echo -e "  bumblebee build forrasbol (github.com/perplexityai/bumblebee)..."
+  echo -e "$(_t inst.u423)"
   mkdir -p "$HOME/.local/bin"
   _BB_TMP=$(mktemp -d)
   if git clone -q --depth 1 --branch v0.1.2 https://github.com/perplexityai/bumblebee.git "$_BB_TMP" 2>/dev/null; then
     if (cd "$_BB_TMP" && go build -o "$BUMBLEBEE_BIN" ./cmd/bumblebee 2>/dev/null); then
       chmod +x "$BUMBLEBEE_BIN"
-      ok "bumblebee telepitve: $BUMBLEBEE_BIN"
+      ok "$(_t inst.u180)"
     else
-      echo -e "  ${ORANGE}!${NC} bumblebee build sikertelen -- a supply-chain scan kihagyja a binart."
-      echo -e "  ${DIM}  Kezzel: cd /tmp/bb && go build -o ~/.local/bin/bumblebee ./cmd/bumblebee${NC}"
+      echo -e "$(_t inst.u424)"
+      echo -e "$(_t inst.u425)"
     fi
   else
-    echo -e "  ${ORANGE}!${NC} bumblebee clone sikertelen (halozat?) -- kihagyva."
+    echo -e "$(_t inst.u181)"
   fi
   rm -rf "$_BB_TMP"
 else
-  echo -e "  ${ORANGE}!${NC} Go nem elerheto -- bumblebee kihagyva. A supply-chain scan atlepve."
+  echo -e "$(_t inst.u182)"
   echo -e "  ${DIM}  Kezzel: sudo snap install go --classic && git clone https://github.com/perplexityai/bumblebee /tmp/bb && (cd /tmp/bb && go build -o ~/.local/bin/bumblebee ./cmd/bumblebee)${NC}"
 fi
 
@@ -2945,11 +2949,11 @@ done
 # 1. linger eloszor: ez engedelyezi a user systemd sessiont boot utan is,
 #    es headless-en az aktualis script futasa alatt is szukseges lehet
 if loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-  ok "loginctl linger mar engedelyezve ($USER)"
+  ok "$(_t inst.u426)"
 elif sudo loginctl enable-linger "$USER" 2>/dev/null; then
-  ok "loginctl linger engedelyezve ($USER)"
+  ok "$(_t inst.u183)"
 else
-  warn "loginctl linger nem sikerult -- a servicek esetleg nem indulnak el boot utan (sudo szukseges)"
+  warn "$(_t inst.u184)"
 fi
 
 # 2. XDG_RUNTIME_DIR + DBUS garantalasa systemctl --user-hoz
@@ -2979,9 +2983,9 @@ if pidof systemd >/dev/null 2>&1 && systemctl --user status >/dev/null 2>&1; the
   # reggeli-napindito scheduled task already delivers the morning briefing at
   # 07:30 from inside the live channel session. See the timer's comment above.
   if systemctl --user enable "${DASH_UNIT}" "${CHAN_UNIT}" "${KEEPALIVE_UNIT}.timer" "${INBOX_OBSERVER_UNIT}.timer" "${SERVICE_ID}-host-watchdog.service" 2>/dev/null; then
-    ok "systemd unitok generalva es engedelyezve"
+    ok "$(_t inst.u185)"
   else
-    warn "A unit-fajlok elkeszultek, de az engedelyezesuk nem sikerult -- ujrainditas utan a szolgaltatasok nem indulnak el maguktol."
+    warn "$(_t inst.u186)"
     # ALL FOUR units the enable above covers, not just the two services. A
     # command that silently drops the keepalive probe or the watchdog would leave
     # them disabled while the operator sees no error and believes the fix worked
@@ -2993,7 +2997,7 @@ if pidof systemd >/dev/null 2>&1 && systemctl --user status >/dev/null 2>&1; the
     # `bash -n` does NOT catch this: the pasted text is valid shell, just a
     # different command than the one we meant to offer. Same shape as
     # install-macos.sh, where the label is already on its own line.
-    echo -e "  ${DIM}Javitas most:${NC}"
+    echo -e "$(_t inst.u427)"
     echo -e "  ${DIM}systemctl --user enable \\${NC}"
     echo -e "  ${DIM}    ${DASH_UNIT} ${CHAN_UNIT} \\${NC}"
     echo -e "  ${DIM}    ${KEEPALIVE_UNIT}.timer ${INBOX_OBSERVER_UNIT}.timer ${SERVICE_ID}-host-watchdog.service${NC}"
@@ -3002,14 +3006,14 @@ if pidof systemd >/dev/null 2>&1 && systemctl --user status >/dev/null 2>&1; the
   sleep 2
   for svc in "${DASH_UNIT}" "${CHAN_UNIT}"; do
     if systemctl --user is-active --quiet "$svc" 2>/dev/null; then
-      ok "$svc fut"
+      ok "$(_t inst.u187)"
     else
-      echo -e "  ${RED}✗${NC} $svc nem indult el"
-      echo -e "  ${DIM}Log: journalctl --user -u $svc -n 20${NC}"
+      echo -e "$(_t inst.u188)"
+      echo -e "$(_t inst.u189)"
       SVCFAIL=1
     fi
   done
-  [ "$SVCFAIL" -eq 0 ] && ok "Mindket szolgaltatas fut"
+  [ "$SVCFAIL" -eq 0 ] && ok "$(_t inst.u190)"
   # TIMERSTART1011: `enable` alone does not start a timer. Both timers fire on
   # OnBootSec=90s, which on a host that has been up for a while has already
   # passed, so without a start they stay inactive until the next reboot. The
@@ -3023,13 +3027,13 @@ if pidof systemd >/dev/null 2>&1 && systemctl --user status >/dev/null 2>&1; the
   for tmr in "${KEEPALIVE_UNIT}.timer" "${INBOX_OBSERVER_UNIT}.timer"; do
     systemctl --user start "$tmr" 2>/dev/null || true
     if systemctl --user is-active --quiet "$tmr" 2>/dev/null; then
-      ok "$tmr fut"
+      ok "$(_t inst.u191)"
     else
-      warn "$tmr nem fut -- inditsd: systemctl --user start $tmr"
+      warn "$(_t inst.u192)"
     fi
   done
 else
-  warn "systemd --user nem elerheto (WSL / konteneren / VPS user-session nelkul) -- kozvetlen inditas."
+  warn "$(_t inst.u193)"
   mkdir -p "$INSTALL_DIR/store"
   # Launch through start.sh rather than a second copy of its nohup lines. The
   # copy here never checked for a running instance, so re-running the installer
@@ -3041,27 +3045,27 @@ else
   bash "$INSTALL_DIR/scripts/start.sh" >>"$INSTALL_DIR/store/boot.log" 2>&1 || true
   sleep 3
   if kill -0 "$(cat "$INSTALL_DIR/store/dashboard.pid" 2>/dev/null)" 2>/dev/null; then
-    ok "Dashboard fut (nohup, pid $(cat "$INSTALL_DIR/store/dashboard.pid"))"
+    ok "$(_t inst.u194)"
   else
-    echo -e "  ${RED}✗${NC} Dashboard nem indult el -- log: $INSTALL_DIR/store/dashboard.log"
+    echo -e "$(_t inst.u195)"
     SVCFAIL=1
   fi
   if kill -0 "$(cat "$INSTALL_DIR/store/channels.pid" 2>/dev/null)" 2>/dev/null; then
-    ok "Channels (Telegram bridge) fut (nohup, pid $(cat "$INSTALL_DIR/store/channels.pid"))"
+    ok "$(_t inst.u196)"
   else
-    echo -e "  ${RED}✗${NC} Channels nem indult el -- log: $INSTALL_DIR/store/channels.log"
+    echo -e "$(_t inst.u197)"
     SVCFAIL=1
   fi
-  echo -e "  ${DIM}Ujrainditas kesobb: ./scripts/start.sh${NC}"
+  echo -e "$(_t inst.u198)"
   if [ "$IS_WSL" = "true" ]; then
     # Without systemd nothing restarts the services after a WSL restart, and
     # the installer used to stop at the one-line warning above.
     echo ""
-    echo -e "  ${ORANGE}WSL-en a systemd nincs bekapcsolva, ezert a Marveen a WSL ujraindulasa utan nem indul el magatol.${NC}"
-    echo -e "  ${DIM}Bekapcsolas: ird be az /etc/wsl.conf fajlba (sudo):${NC}"
+    echo -e "$(_t inst.u199)"
+    echo -e "$(_t inst.u200)"
     echo "    [boot]"
     echo "    systemd=true"
-    echo -e "  ${DIM}majd Windows PowerShellben: wsl --shutdown, nyisd meg ujra az Ubuntut, es futtasd ujra ezt a telepitot.${NC}"
+    echo -e "$(_t inst.u201)"
   fi
 fi
 
@@ -3076,11 +3080,11 @@ if [ "$IS_WSL" = "true" ]; then
   [ -n "$_winprofile" ] && _wslcfg="$(wslpath -u "$_winprofile" 2>/dev/null)/.wslconfig"
   if [ -z "$_wslcfg" ] || ! grep -Eqi '^[[:space:]]*vmIdleTimeout[[:space:]]*=[[:space:]]*-1' "$_wslcfg" 2>/dev/null; then
     echo ""
-    echo -e "  ${ORANGE}WSL: ha bezarod az utolso Ubuntu ablakot, a Windows par perc mulva leallitja a WSL-t, es vele a Marveent is.${NC}"
-    echo -e "  ${DIM}Javitas Windowson: a %UserProfile%\\.wslconfig fajlba ird be:${NC}"
+    echo -e "$(_t inst.u202)"
+    echo -e "$(_t inst.u203)"
     echo "    [wsl2]"
     echo "    vmIdleTimeout=-1"
-    echo -e "  ${DIM}majd PowerShellben egyszer: wsl --shutdown${NC}"
+    echo -e "$(_t inst.u204)"
   fi
   unset _wslcfg _winprofile _cmd
 fi
@@ -3123,8 +3127,8 @@ if [ "$IS_WSL" = "true" ]; then
   fi
   if [ -n "$_wslver" ] && _wsl_ver_lt "$_wslver" 3.0.1; then
     echo ""
-    echo -e "  ${ORANGE}WSL ${_wslver}: ebben a regi WSL-verzioban ismert hiba van, amitol orak-napok alatt a wslhost.exe leterheli a gepet (a 3.0.1-es verziotol javitva).${NC}"
-    echo -e "  ${DIM}Javitas Windows PowerShellben: wsl --update, utana: wsl --shutdown${NC}"
+    echo -e "$(_t inst.u205)"
+    echo -e "$(_t inst.u206)"
   fi
   unset _wslexe _wslout _wslver
   unset -f _wsl_ver_lt
@@ -3136,19 +3140,19 @@ sleep 3
 echo ""
 echo -e "${BOLD}$(_t section_checks)${NC}"
 if { [ "$CHANNEL_PROVIDER" = "telegram" ] || [ "$CHANNEL_PROVIDER" = "teams" ]; } && ! command -v bun &>/dev/null; then
-  echo -e "  ${RED}✗${NC} Bun nem talalhato. A ${CHANNEL_PROVIDER} plugin nem fog mukodni."
+  echo -e "$(_t inst.u207)"
   echo -e "  ${BOLD}Javitas:${NC} curl -fsSL https://bun.sh/install | bash"
-  echo -e "  ${DIM}Utana: source ~/.bashrc && ./scripts/start.sh${NC}"
+  echo -e "$(_t inst.u428)"
 fi
 PLUGIN_CHECK_PATTERN="${CHANNEL_PROVIDER}"
 if [ "$CHANNEL_PROVIDER" = "gromzo" ]; then
-  ok "Gromzo: a csatorna-plugint a Bridge Gromzo-lepese ellenorzi"
+  ok "$(_t inst.u208)"
 elif ! claude plugin list 2>/dev/null | grep -q "$PLUGIN_CHECK_PATTERN"; then
-  echo -e "  ${RED}✗${NC} ${CHANNEL_PROVIDER} plugin nincs telepitve."
-  echo -e "  ${BOLD}Javitas:${NC} claude plugin install ${PLUGIN_ID}"
-  echo -e "  ${DIM}Utana: systemctl --user restart ${CHAN_UNIT}${NC}"
+  echo -e "$(_t inst.u209)"
+  echo -e "$(_t inst.u429)"
+  echo -e "$(_t inst.u430)"
 else
-  ok "${CHANNEL_PROVIDER} plugin ellenorizve"
+  ok "$(_t inst.u210)"
 fi
 
 # INSTPAIRPATH930: the access.json the pairing must read AND write. channels.sh moves the
@@ -3167,7 +3171,7 @@ _pairing_access_file() {
 # INSTNONINTER1118: --non-interactive skips it (no one types a code); the end of the run says so.
 if [ "$CHANNEL_PROVIDER" = "telegram" ] && [ -n "$BOT_TOKEN" ] && ! ni_on; then
   echo ""
-  echo -e "${BOLD}Telegram parositas${NC}"
+  echo -e "$(_t inst.u211)"
 
 
   # Is the Telegram bridge actually running?
@@ -3197,7 +3201,7 @@ if [ "$CHANNEL_PROVIDER" = "telegram" ] && [ -n "$BOT_TOKEN" ] && ! ni_on; then
   }
 
   # Megvarjuk amig a channels service tenyleg valaszol (max 15 mp)
-  echo -e "  Varakozas a Telegram bridge elindulasara..."
+  echo -e "$(_t inst.u212)"
   BRIDGE_OK=false
   for i in $(seq 1 15); do
     if _bridge_is_up; then
@@ -3208,24 +3212,24 @@ if [ "$CHANNEL_PROVIDER" = "telegram" ] && [ -n "$BOT_TOKEN" ] && ! ni_on; then
   done
 
   if [ "$BRIDGE_OK" = "false" ]; then
-    warn "A Telegram bridge nem indult el. Parositas kihagyva."
-    echo -e "  ${DIM}systemd-vel:  journalctl --user -u ${CHAN_UNIT} -n 30${NC}"
-    echo -e "  ${DIM}anelkul:      tail -n 30 $INSTALL_DIR/store/channels.log${NC}"
-    echo -e "  ${DIM}Kesobb: ./scripts/start.sh, majd irj a botodnak${NC}"
+    warn "$(_t inst.u213)"
+    echo -e "$(_t inst.u214)"
+    echo -e "$(_t inst.u431)"
+    echo -e "$(_t inst.u215)"
   else
-    ok "Telegram bridge fut"
+    ok "$(_t inst.u216)"
     echo ""
-    echo -e "  ${BOLD}1.${NC} Nyisd meg a Telegram appot es irj a botodnak (barmit, pl. \"Szia\")"
-    echo -e "  ${BOLD}2.${NC} A bot valaszol egy parosito kodot"
-    echo -e "  ${BOLD}3.${NC} Masold ide a kapott kodot:"
+    echo -e "$(_t inst.u217)"
+    echo -e "$(_t inst.u218)"
+    echo -e "$(_t inst.u219)"
     echo ""
     read -rp "$(_t prompt_pair_code)" PAIR_CODE
 
     if [ -n "$PAIR_CODE" ]; then
       ACCESS_FILE="$(_pairing_access_file)"
       if [ ! -f "$ACCESS_FILE" ]; then
-        warn "access.json nem talalhato: $ACCESS_FILE"
-        echo -e "  ${DIM}Bizonyosodj meg rola, hogy a bot futott amikor uzeneteket kuldtel neki.${NC}"
+        warn "$(_t inst.u220)"
+        echo -e "$(_t inst.u221)"
       else
         # PAIR_CODE env-en at adjuk at, hogy elkerüljük a shell injection-t
         PENDING_CHAT_ID=$(PAIR_CODE="$PAIR_CODE" python3 -c "
@@ -3254,9 +3258,9 @@ with open('$ACCESS_FILE', 'w') as f:
 " 2>/dev/null
           CHAT_ID="$PENDING_CHAT_ID"
           sed -i "s/^ALLOWED_CHAT_ID=.*/ALLOWED_CHAT_ID=${CHAT_ID}/" "$INSTALL_DIR/.env"
-          ok "Parositas sikeres! (chat ID: $PENDING_CHAT_ID)"
+          ok "$(_t inst.u222)"
           ok ".env ALLOWED_CHAT_ID frissitve"
-          ok "Policy: allowlist (csak te erheted el a botot)"
+          ok "$(_t inst.u223)"
           # Ujrainditjuk, hogy felvegye az uj access.json-t. The tick used to
           # print after `restart ... || true`, so on a no-systemd host (WSL) it
           # claimed a restart that never ran. Without systemd the bridge was
@@ -3268,19 +3272,19 @@ with open('$ACCESS_FILE', 'w') as f:
                && sleep 3 && _bridge_is_up; then
             ok "${CHAN_UNIT} $(_t linux.chan_restarted)"
           else
-            warn "A csatorna ujrainditasa nem sikerult -- futtasd: ./scripts/stop.sh && ./scripts/start.sh"
+            warn "$(_t inst.u224)"
           fi
         else
-          warn "A kod nem talalhato az access.json pending bejegyzesei kozott."
-          echo -e "  ${DIM}Lehetseges okok:${NC}"
-          echo -e "  ${DIM}  - A bot meg nem kapta meg az uzeneteidet (varj par masodpercet)${NC}"
-          echo -e "  ${DIM}  - Elgepeles a kodban${NC}"
+          warn "$(_t inst.u225)"
+          echo -e "$(_t inst.u226)"
+          echo -e "$(_t inst.u432)"
+          echo -e "$(_t inst.u227)"
           echo -e "  ${DIM}Kesobb: claude -> /telegram:access pair $PAIR_CODE${NC}"
         fi
       fi
     else
-      echo -e "  ${DIM}Rendben, kesobb is parosithatsz.${NC}"
-      echo -e "  ${DIM}Futtasd: claude, majd /telegram:access pair AKOD${NC}"
+      echo -e "$(_t inst.u228)"
+      echo -e "$(_t inst.u229)"
     fi
   fi
 fi
@@ -3289,8 +3293,8 @@ fi
 # Korabbi rendszer koltoztetese
 # ─────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}Korabbi rendszer koltoztetese${NC}"
-echo -e "${DIM}  Ha volt korabbi AI asszisztensed (OpenClaw, egyeni bot), atmigralhato a memoriai.${NC}"
+echo -e "$(_t inst.u230)"
+echo -e "$(_t inst.u231)"
 # MIGRATENONFATAL1122: the migration is optional and runs after every service is up, so its failure
 # (a mistyped source path exits 1) must not report the whole install as failed. Its own step name keeps
 # the error report from blaming the step before it. The English prompt asks (y/n): "y" is accepted too.
@@ -3314,14 +3318,14 @@ if [ "$CHANNEL_PROVIDER" = "telegram" ] && [ "$CHAT_ID" = "0" ]; then
   echo ""
   echo -e "${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
   echo -e "${RED}$(_t warn_pair_missing)${NC}"
-  echo -e "${ORANGE}  Az ALLOWED_CHAT_ID=0 marad az .env-ben. A bot a beszelgetesre${NC}"
-  echo -e "${ORANGE}  valaszolni FOG (azt a parositas donti el), de a MAGATOL kuldott${NC}"
-  echo -e "${ORANGE}  uzenetek elmaradnak: napi naplo, uj agens udvozlese, riasztasok.${NC}"
+  echo -e "$(_t inst.u433)"
+  echo -e "$(_t inst.u232)"
+  echo -e "$(_t inst.u233)"
   echo ""
-  echo -e "  ${BOLD}Javitas:${NC}"
-  echo -e "  1. Irj a botodnak Telegramon (barmit)"
-  echo -e "  2. Masold a kapott parosito kodot"
-  echo -e "  3. Futtasd: ${BOLD}claude${NC}, majd ${BOLD}/telegram:access pair AKOD${NC}"
+  echo -e "$(_t inst.u234)"
+  echo -e "$(_t inst.u235)"
+  echo -e "$(_t inst.u236)"
+  echo -e "$(_t inst.u237)"
   echo -e "${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 fi
 
@@ -3353,9 +3357,9 @@ else
   echo -e "  ${DIM}${_hint}${NC}"
 fi
 echo ""
-echo -e "  ${DIM}VPS/szerver eleres tavolrol:${NC}"
-echo -e "  ${DIM}  A .env fajlba ird: WEB_HOST=0.0.0.0${NC}"
-echo -e "  ${DIM}  Majd: systemctl --user restart ${DASH_UNIT}${NC}"
+echo -e "$(_t inst.u238)"
+echo -e "$(_t inst.u434)"
+echo -e "$(_t inst.u435)"
 # EE2392D3 (Abel 75479, Samu 75482): the closing lines name the install's own channel, not always Telegram.
 case "$CHANNEL_PROVIDER" in
   teams) _CHAN_APP="Teams"; _CHAN_IN="Teamsben" ;;
@@ -3364,20 +3368,20 @@ case "$CHANNEL_PROVIDER" in
   gromzo) _CHAN_APP="Gromzo"; _CHAN_IN="a Gromzo appban" ;;
   *) _CHAN_APP="Telegram"; _CHAN_IN="Telegramon" ;;
 esac
-echo -e "  ${BOLD}${_CHAN_APP}:${NC} Irj a botodnak!"
+echo -e "$(_t inst.u239)"
 echo ""
-echo -e "  ${DIM}Kovetkezo lepesek:${NC}"
-echo -e "  ${DIM}1. Nyisd meg a dashboardot a fenti URL-lel${NC}"
-echo -e "  ${DIM}2. Irj a botodnak ${_CHAN_IN} -- mar valaszolnia kell${NC}"
-echo -e "  ${DIM}3. A Csapat oldalon hozhatsz letre tobb agenst${NC}"
+echo -e "$(_t inst.u240)"
+echo -e "$(_t inst.u241)"
+echo -e "$(_t inst.u242)"
+echo -e "$(_t inst.u243)"
 echo ""
-echo -e "  ${DIM}Hasznos parancsok:${NC}"
+echo -e "$(_t inst.u244)"
 echo -e "  ${DIM}  systemctl --user status ${DASH_UNIT} ${CHAN_UNIT} --no-pager${NC}"
-echo -e "  ${DIM}  journalctl --user -u ${DASH_UNIT} -f${NC}    -- dashboard logok"
-echo -e "  ${DIM}  journalctl --user -u ${CHAN_UNIT} -f${NC}     -- channels logok"
-echo -e "  ${DIM}  ./update.sh${NC}                                  -- frissites"
+echo -e "$(_t inst.u245)"
+echo -e "$(_t inst.u246)"
+echo -e "$(_t inst.u247)"
 echo -e "  ${DIM}  ./scripts/start.sh${NC}                           $(_t linux.start_hint)"
-echo -e "  ${DIM}  ./scripts/stop.sh${NC}                            -- leallitas"
+echo -e "$(_t inst.u248)"
 echo ""
 echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 
@@ -3387,13 +3391,13 @@ echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━
 if [ "${INSTALL_AUTH_STATE:-UNKNOWN}" != "OK" ]; then
   echo ""
   if [ "${INSTALL_AUTH_STATE:-}" = "UNKNOWN" ]; then
-    echo -e "  ${ORANGE}! FIGYELEM: az auth-ot nem sikerult ellenoriznunk.${NC}"
-    echo -e "  ${DIM}  Lehet hogy mukodik, de nem igazoltuk. Ha a bot nem valaszol:${NC}"
+    echo -e "$(_t inst.u249)"
+    echo -e "$(_t inst.u250)"
   else
-    echo -e "  ${RED}✗ AZ UGYNOKOK MEG NEM FOGNAK VALASZOLNI: hianyzik a mukodo auth kulcs.${NC}"
-    echo -e "  ${DIM}  A fenti 2. lepes (\"irj a botodnak\") addig NEM fog mukodni.${NC}"
+    echo -e "$(_t inst.u251)"
+    echo -e "$(_t inst.u252)"
   fi
-  echo -e "  ${BOLD}  Javitas: ${BLUE}bash \"$INSTALL_DIR/scripts/auth.sh\"${NC}${BOLD} majd ${BLUE}bash \"$INSTALL_DIR/scripts/channels.sh\" restart${NC}"
+  echo -e "$(_t inst.u436)"
   echo ""
 fi
 

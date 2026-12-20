@@ -16,7 +16,9 @@ const LANG = readFileSync(join(ROOT, 'install-lang.sh'), 'utf-8')
 /** The Discord branch's managed-settings repair: from its presence check to the Slack branch. */
 function discordBranch(): string {
   const start = MAC.indexOf('managed_has "$MANAGED_FILE" discord@claude-plugins-official')
-  const end = MAC.indexOf('Az AI asszisztensed Slack-en', start)
+  // The Slack branch's first line ("Az AI asszisztensed Slack-en ...") moved into the language table
+  // (LANGDEHARD1220); the script now carries the call `_t inst.u120`.
+  const end = MAC.indexOf('_t inst.u120', start)
   expect(start).toBeGreaterThan(-1)
   expect(end).toBeGreaterThan(start)
   return MAC.slice(start, end)

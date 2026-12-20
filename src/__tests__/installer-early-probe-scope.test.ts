@@ -14,7 +14,16 @@ import { join, resolve } from 'node:path'
 
 const ROOT = resolve(__dirname, '..', '..')
 const MACOS = readFileSync(join(ROOT, 'install-macos.sh'), 'utf-8')
+// The install-*.sh console texts moved into the table as inst.uNNN entries (LANGDEHARD1220), shared by the Linux and the
+// macOS installer. This test is about the macOS probe, so the entries only install-linux.sh calls (its own headless
+// probe warning, which does predict the failure by design) are left out; every entry macOS calls is still checked.
 const LANG = readFileSync(join(ROOT, 'install-lang.sh'), 'utf-8')
+  .split('\n')
+  .filter((l) => {
+    const k = l.match(/^\s*(?:en|hu|de):(inst\.u\d+)\)/)
+    return !k || MACOS.includes(`_t ${k[1]}`)
+  })
+  .join('\n')
 
 function probeBlock(): string {
   const start = MACOS.indexOf('# Pre-flight headless probe')

@@ -16,6 +16,18 @@ const LINUX = readFileSync(join(ROOT, 'install-linux.sh'), 'utf-8')
 const HAVE_TIMEOUT = (() => { try { execFileSync('sh', ['-c', 'command -v timeout'], { stdio: 'ignore' }); return true } catch { return false } })()
 const BASH_BIN = execFileSync('sh', ['-c', 'command -v bash'], { encoding: 'utf-8' }).trim()
 
+// The message texts moved into the language table (LANGDEHARD1220): the harness loads the real table, pinned to
+// Hungarian, so the asserted texts are the ones the Hungarian install prints.
+const LANG = readFileSync(join(ROOT, 'install-lang.sh'), 'utf-8')
+const LANG_HU = `. '${join(ROOT, 'install-lang.sh')}' >/dev/null 2>&1\nMARVEEN_LANG=hu`
+// A text is looked up by its Hungarian literal in the table; the script is searched for the call that prints it.
+const callOf = (literal: string): string => {
+  const esc = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const keys = [...LANG.matchAll(new RegExp(`hu:(inst\\.u\\d+)\\) echo "[^\\n]*?${esc}`, 'g'))].map((m) => m[1])
+  expect(keys, `exactly one table entry for: ${literal}`).toHaveLength(1)
+  return `_t ${keys[0]})`
+}
+
 function sliceShellFn(src: string, name: string): string {
   const start = src.indexOf(`${name}() {`)
   if (start < 0) throw new Error(`function ${name} not found`)
@@ -57,6 +69,7 @@ function run(vendorBody: string, env: Record<string, string> = {}, args: string[
     'set -e',
     "trap 'echo ERRTRAP; exit 99' ERR",
     'DIM=""; NC=""',
+    LANG_HU,
     'warn() { echo "warn: $*"; }',
     '_tool_present() { [ -f "$WORK/tool" ]; }',
     sliceShellFn(LINUX, '_run_remote_installer'),
@@ -158,12 +171,18 @@ describe('install-linux.sh wires the vendor installers through the helper (BUNTI
     expect(step).not.toMatch(/^\s+_install_bun$/m)
     const bunStep = LINUX.slice(LINUX.indexOf('INSTALL_STEP="bun-install"'), LINUX.indexOf('INSTALL_STEP="npm-install"'))
     expect(bunStep.length).toBeGreaterThan(200)
-    expect(bunStep).toMatch(/case "\$CHANNEL_PROVIDER" in\n(?:\s*#[^\n]*\n)*  telegram\|discord\|teams\)\n[\s\S]*?\n\s+_install_bun\n[\s\S]*?\n  \*\)\n\s+ok "Bun nem kell/)
+    // the messages are table calls now (LANGDEHARD1220): the Hungarian literals are looked up in install-lang.sh
+    const reEsc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const bunNotNeeded = reEsc(`$(${callOf('Bun nem kell')}"`)
+    const bunFailed = reEsc(`$(${callOf('A Bun telepitese nem sikerult: a GitHub-letoltes')}"`)
+    const claudeFailed = `$(${callOf('A Claude Code telepitese nem sikerult')}"`
+    const claudeNoLaunch = `$(${callOf('  ${RED}HIBA:${NC} claude telepitve, de nem indul')}"`
+    expect(bunStep).toMatch(new RegExp(`case "\\$CHANNEL_PROVIDER" in\\n(?:\\s*#[^\\n]*\\n)*  telegram\\|discord\\|teams\\)\\n[\\s\\S]*?\\n\\s+_install_bun\\n[\\s\\S]*?\\n  \\*\\)\\n\\s+ok "${bunNotNeeded}`))
     expect(LINUX.indexOf('INSTALL_STEP="bun-install"')).toBeGreaterThan(LINUX.indexOf('CHANNEL_PROVIDER="gromzo"'))
-    expect(sliceShellFn(LINUX, '_install_bun')).toMatch(/\n\s+fail "A Bun telepitese nem sikerult: a GitHub-letoltes/)
-    expect(LINUX).toMatch(/if ! _claude_present; then\n\s+fail "A Claude Code telepitese nem sikerult/)
+    expect(sliceShellFn(LINUX, '_install_bun')).toMatch(new RegExp(`\\n\\s+fail "${bunFailed}`))
+    expect(LINUX).toMatch(new RegExp(`if ! _claude_present; then\\n\\s+fail "${reEsc(claudeFailed)}`))
     // the stop sits before the AVX message for a claude that is there but does not launch
-    expect(LINUX.indexOf('fail "A Claude Code telepitese nem sikerult')).toBeLessThan(LINUX.indexOf('claude telepitve, de nem indul'))
+    expect(LINUX.indexOf(`fail "${claudeFailed}`)).toBeLessThan(LINUX.indexOf(claudeNoLaunch))
   })
 })
 
@@ -199,6 +218,7 @@ function runBun(env: Record<string, string>): Run {
     'set -e',
     "trap 'echo ERRTRAP; exit 99' ERR",
     'DIM=""; NC=""',
+    LANG_HU,
     'ok() { echo "ok: $*"; }',
     'warn() { echo "warn: $*"; }',
     'fail() { echo "FAIL: $*"; exit 7; }',

@@ -54,7 +54,9 @@ function runWhisperBlock(installerRc: number, stderrMsg = ''): { code: number; o
     'on_error() { echo "TRAP_FIRED line $1"; exit 1; }',
     'trap \'on_error $LINENO\' ERR',
     'GREEN=""; ORANGE=""; RED=""; NC=""; DIM=""',
-    '_t() { echo "$1"; }',
+    // the real language table (the messages moved there, LANGDEHARD1220), pinned to Hungarian
+    `. "${join(ROOT, 'install-lang.sh')}"`,
+    'MARVEEN_LANG=hu',
     'ok() { echo "ok: $*"; }',
     'warn() { echo "warn: $*"; }',
     // No whisper is installed; pipx/brew exist but every attempt fails. A

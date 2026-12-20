@@ -42,6 +42,11 @@ const between = (src: string, a: string, b: string) => {
   if (i < 0 || j < 0) throw new Error(`slice ${a} .. ${b} not found`)
   return src.slice(i, j)
 }
+const sliceFn = (src: string, name: string) => {
+  const i = src.indexOf(`${name}() {`)
+  if (i < 0) throw new Error(`function ${name}() not found`)
+  return src.slice(i, src.indexOf('\n}', i) + 2)
+}
 const tempLeft = (dir: string) => readdirSync(dir).filter((f) => f.includes('.render.'))
 
 const HU_CLAUDE = read('templates/CLAUDE.md.template')
@@ -90,7 +95,8 @@ const PATHS: Array<{ name: string; block: () => string; prelude: (d: string) => 
     prelude: () => 'GREEN=""; NC=""; ORANGE=""; _t() { printf \'%s\' "$1"; }; fail() { echo "FAIL: $*"; exit 1; }; CHAT_ID=4242' },
   { name: 'update.sh --regen-claudemd', soul: false, chat: '4242',
     block: () => between(read('update.sh'), '  if [ "$REGEN_CLAUDEMD" = "1" ] && [ -f "$INSTALL_DIR/templates/CLAUDE.md.template" ]; then', '\n  elif [ -f "$CLAUDE_MD" ]; then') + '\n  fi\n',
-    prelude: (d) => `GREEN=""; NC=""; RED=""; REGEN_CLAUDEMD=1; CLAUDE_MD=${q(join(d, 'CLAUDE.md'))}; . ${q(LIB)}` },
+    // LANGDEHARD1220: the message moved into update.sh's _u table; give the harness the real _u, pinned to hu
+    prelude: (d) => `GREEN=""; NC=""; RED=""; UPD_LANG=hu; ${sliceFn(read('update.sh'), '_u')}\nREGEN_CLAUDEMD=1; CLAUDE_MD=${q(join(d, 'CLAUDE.md'))}; . ${q(LIB)}` },
   { name: 'docker/first-boot.sh', soul: true, chat: '0',
     block: () => between(read('docker/first-boot.sh'), '# DOCKERSEEDREFRESH1108 / PERSONARENDERLITERAL1108', '\n# PERSONAESC1107 seed A: the seeds'),
     prelude: () => 'say() { echo "first-boot: $*"; }; AGENT_ID=marveen' },

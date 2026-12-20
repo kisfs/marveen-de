@@ -32,6 +32,15 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# LANGDEHARD1220: update.sh's console messages moved into the _u language table; the extracted functions get the real
+# _u, pinned to Hungarian (UPD_LANG=hu), so the asserted texts stay the Hungarian ones.
+UFN="$(awk '/^_u\(\) \{/,/^\}$/' "$REPO/update.sh")"
+if [ -z "$UFN" ]; then
+  fail "_u() not found in update.sh"
+  echo; echo "PASS=$PASS FAIL=$FAIL"; exit 1
+fi
+UFN="UPD_LANG=hu
+$UFN"
 FN="$(awk '/^park_morning_timer\(\) \{/,/^\}$/' "$REPO/update.sh")"
 if [ -z "$FN" ]; then
   fail "park_morning_timer() not found in update.sh"
@@ -96,7 +105,8 @@ run_park() {
   esac
   [ "$marker" = "present" ] && echo "parked_at=earlier" > "$box/install/store/.morning-timer-parked"
   PATH="$TMP/bin:$PATH" HOME="$box/home" \
-    bash -c "set -u; INSTALL_DIR='$box/install'; $VFN
+    bash -c "set -u; INSTALL_DIR='$box/install'; $UFN
+$VFN
 $FN
 park_morning_timer '$box/units'" 2>&1
 }

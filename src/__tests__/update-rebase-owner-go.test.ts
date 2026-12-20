@@ -34,6 +34,17 @@ const LIB = join(ROOT, 'scripts', 'lib', 'update-rebase-go.sh')
 const MAIN = 'fo-agens'
 const TOKEN = 'f'.repeat(64)
 
+// LANGDEHARD1220: update.sh's console messages moved into its `_u` language table. A block sliced out of update.sh
+// has no `_u`, so the harness gets the table sliced from the same text; UPD_LANG follows MARVEEN_LANG, which the
+// harness runs pin to hu unless a test asks for another language (the Hungarian assertions are the old wording).
+function uTable(): string {
+  const start = UPDATE_SH.indexOf('\n_u() {')
+  expect(start, '_u table not found in update.sh').toBeGreaterThan(-1)
+  const end = UPDATE_SH.indexOf('\n}\n', start)
+  expect(end, '_u table end not found').toBeGreaterThan(start)
+  return `UPD_LANG="\${MARVEEN_LANG:-hu}"\n${UPDATE_SH.slice(start + 1, end + 3)}`
+}
+
 function extractBlock(): string {
   const start = UPDATE_SH.indexOf('DIVERGENCE_REF="FETCH_HEAD"')
   expect(start, 'divergence block not found in update.sh').toBeGreaterThan(-1)
@@ -141,12 +152,13 @@ CURRENT_BRANCH="main"
 RED=''; NC=''; ORANGE=''; GREEN=''
 RESULT_MSG=""
 restore_stash_before_exit() { :; }
+${uTable()}
 ${extractBlock()}
 echo "REACHED_END"
 echo "RESULT_MSG=$RESULT_MSG"
 `
   const r = await new Promise<{ code: number; out: string }>((resolve) => {
-    execFile('/bin/bash', ['-c', script], { cwd: inst, encoding: 'utf-8', env: { ...process.env, UPDATE_AUTO_REBASE: '', UPDATE_REBASE_APPROVAL: '', WEB_PORT: '', ...env } },
+    execFile('/bin/bash', ['-c', script], { cwd: inst, encoding: 'utf-8', env: { ...process.env, MARVEEN_LANG: 'hu', UPDATE_AUTO_REBASE: '', UPDATE_REBASE_APPROVAL: '', WEB_PORT: '', ...env } },
       (err, stdout) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1) : 0, out: String(stdout) }))
   })
   let log = ''
@@ -494,6 +506,7 @@ CURRENT_BRANCH="main"
 RED=''; NC=''; ORANGE=''; GREEN=''
 RESULT_MSG=""; RESULT_STATUS="failed"
 UPDATE_HOP_STASHED="\${UPDATE_HOP_STASHED:-0}"
+${uTable()}
 ${extractStashGuard()}
 echo "STASHED_AUTO_AFTER_GUARD=$STASHED_AUTO"
 ${extractBlock()}
@@ -506,7 +519,7 @@ fi
     execFile('/bin/bash', ['-c', script], {
       cwd: inst, encoding: 'utf-8',
       env: {
-        ...process.env, UPDATE_AUTO_REBASE: '', UPDATE_REBASE_APPROVAL: '', WEB_PORT: '', AUTO_STASH: '0',
+        ...process.env, MARVEEN_LANG: 'hu', UPDATE_AUTO_REBASE: '', UPDATE_REBASE_APPROVAL: '', WEB_PORT: '', AUTO_STASH: '0',
         // git stash writes commits: an identity, as an install has one in its git config.
         GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t',
         ...env,

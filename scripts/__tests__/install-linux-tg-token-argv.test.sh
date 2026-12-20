@@ -39,6 +39,9 @@ EOF
 set -e
 DIM= NC=
 warn() { echo "WARN \$*"; }
+# the message texts live in the language table (LANGDEHARD1220): the real table, pinned to Hungarian
+. "$REPO/install-lang.sh" >/dev/null 2>&1
+MARVEEN_LANG=hu
 $(cat "$TMP/fn.sh")
 probe_telegram_token "\$PTT_TOKEN"
 echo "RC=\$?"

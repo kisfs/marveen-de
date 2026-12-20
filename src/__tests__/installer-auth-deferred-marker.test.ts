@@ -22,6 +22,16 @@ import { describe, expect, it } from 'vitest'
 import { PROJECT_ROOT } from '../config.js'
 
 const script = readFileSync(join(PROJECT_ROOT, 'install-linux.sh'), 'utf8')
+const table = readFileSync(join(PROJECT_ROOT, 'install-lang.sh'), 'utf8')
+
+// The console texts moved into the language table (LANGDEHARD1220): a text is looked up by its Hungarian literal in
+// the table, and the script is searched for the call that prints it.
+const callOf = (literal: string): string => {
+  const esc = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const keys = [...table.matchAll(new RegExp(`hu:(inst\\.u\\d+)\\) echo "[^\\n]*?${esc}`, 'g'))].map((m) => m[1])
+  expect(keys, `exactly one table entry for: ${literal}`).toHaveLength(1)
+  return `_t ${keys[0]})`
+}
 
 /** Run a shell snippet and return its stdout. */
 const sh = (code: string): string =>
@@ -32,7 +42,7 @@ describe('deliberate auth skip is recorded, not inferred', () => {
     // It must sit in the branch the operator lands on by choosing to skip --
     // not next to the credential handling, where a failed attempt also passes.
     const skipBranch = script.slice(
-      script.indexOf('Kihagyva. Kesobb allitsd be'),
+      script.indexOf(callOf('Kihagyva. Kesobb allitsd be')),
       script.indexOf('Pre-flight headless probe'),
     )
     expect(skipBranch.length).toBeGreaterThan(0)
@@ -40,7 +50,7 @@ describe('deliberate auth skip is recorded, not inferred', () => {
     expect(assignments, 'exactly one place may declare the deferral').toHaveLength(1)
     // And that one place is above the skip message, inside the same branch.
     const assignIdx = script.indexOf('    CLAUDE_AUTH_DEFERRED=1')
-    const msgIdx = script.indexOf('Kihagyva. Kesobb allitsd be')
+    const msgIdx = script.indexOf(callOf('Kihagyva. Kesobb allitsd be'))
     expect(assignIdx).toBeGreaterThan(0)
     expect(assignIdx).toBeLessThan(msgIdx)
   })
@@ -79,10 +89,10 @@ describe('deliberate auth skip is recorded, not inferred', () => {
     // test ran to the skip MESSAGE and so spanned the `fi` and the `else`,
     // swallowing the neighbouring branch and failing on correct code -- the
     // instrument was wrong, not the script.
-    const start = script.indexOf('Token nem lett megadva, kihagyas.')
+    const start = script.indexOf(callOf('Token nem lett megadva, kihagyas.'))
     const failedAttempt = script.slice(start, script.indexOf('\n  else', start))
     expect(failedAttempt.length).toBeGreaterThan(0)
-    expect(failedAttempt, 'the slice must stay inside the failed-attempt branch').not.toMatch(/Kihagyva/)
+    expect(failedAttempt, 'the slice must stay inside the failed-attempt branch').not.toContain(callOf('Kihagyva. Kesobb allitsd be'))
     expect(failedAttempt).not.toMatch(/CLAUDE_AUTH_DEFERRED/)
   })
 })

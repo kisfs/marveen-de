@@ -20,6 +20,17 @@ import { tmpdir } from 'node:os'
 const ROOT = join(__dirname, '..', '..')
 const UPDATE_SH = readFileSync(join(ROOT, 'update.sh'), 'utf-8')
 
+// LANGDEHARD1220: update.sh's console messages moved into its `_u` language table. A block sliced out of update.sh
+// has no `_u`, so the harness gets the table sliced from the same text and pins Hungarian (the assertions below are
+// the Hungarian wording, byte for byte as before).
+function uTable(): string {
+  const start = UPDATE_SH.indexOf('\n_u() {')
+  expect(start, '_u table not found in update.sh').toBeGreaterThan(-1)
+  const end = UPDATE_SH.indexOf('\n}\n', start)
+  expect(end, '_u table end not found').toBeGreaterThan(start)
+  return `UPD_LANG=hu\n${UPDATE_SH.slice(start + 1, end + 3)}`
+}
+
 function extractBlock(): string {
   // Starts at the fetch that feeds the divergence counts (UPSTREAMSRC927), so the
   // extracted text also covers WHICH ref is measured, not only what follows.
@@ -50,6 +61,7 @@ AHEAD=3
 RED=''; NC=''; ORANGE=''; GREEN=''
 RESULT_MSG=""
 restore_stash_before_exit() { :; }
+${uTable()}
 ${extractBlock()}
 echo "REACHED_END"
 `
@@ -161,6 +173,7 @@ CURRENT_BRANCH="develop"
 RED=''; NC=''; ORANGE=''; GREEN=''
 RESULT_MSG=""
 restore_stash_before_exit() { :; }
+${uTable()}
 ${extractBlock()}
 echo "AHEAD=$AHEAD BEHIND=$BEHIND"
 echo "REACHED_END"

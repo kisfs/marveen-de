@@ -24,6 +24,11 @@ function slice(from: string, to: string): string {
   return UPDATE.slice(start, end)
 }
 
+// LANGDEHARD1220: update.sh's console messages moved into its `_u` language table. The blocks sliced out of update.sh
+// have no `_u`, so the harness gets the table sliced from the same text and pins Hungarian (the console assertions are
+// the Hungarian wording, byte for byte as before).
+const uTable = () => 'UPD_LANG=hu\n' + slice('_u() {\n', '\n}\n') + '\n}'
+
 // The dirty check and the auto-stash push.
 const pushBlock = () => slice('STASHED_AUTO=0\n', '# ANETTUPDATESTASH1102 (field report')
 // pop_auto_stash, restore_stash_before_exit, add_update_warn and the settings gate.
@@ -81,6 +86,7 @@ function runUpdate(wc: string, opts: { between?: string; pushText?: string } = {
     'AUTO_STASH=1',
     'retry() { shift 2; "$@"; }',
     `trap 'printf "%s" "$RESULT_MSG" > "${out}/.msg"; printf "%s" "$UPDATE_WARN" > "${out}/.warn"; printf "%s" "$STASHED_AUTO" > "${out}/.stashed"' EXIT`,
+    uTable(),
     stashFns(),
     opts.pushText ?? pushBlock(),
     opts.between ?? '',
@@ -196,7 +202,7 @@ describe('update.sh auto-stash: tracked changes only (#2835)', () => {
     writeFileSync(join(wc, 'new.txt'), 'my local notes\n')
     upstreamCommit(up, 'new.txt', 'upstream new\n')
     const out = join(wc, '..')
-    const r = runUpdate(wc, { between: 'MARVEEN_LANG=en' })
+    const r = runUpdate(wc, { between: 'MARVEEN_LANG=en; UPD_LANG=en' })
     expect(r.code).toBe(5)
     expect(r.msg).toContain('Nothing was overwritten')
     expect(r.msg).toContain('new.txt')

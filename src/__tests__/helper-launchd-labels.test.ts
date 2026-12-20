@@ -171,6 +171,9 @@ describe("update.sh asks the installer for the label (real functions, stub insta
     expect(start).toBeGreaterThan(-1)
     return UPDATE.slice(start, UPDATE.indexOf('\n}\n', start) + 3)
   }
+  // LANGDEHARD1220: update.sh's console messages moved into the _u language table; the sliced functions get the real
+  // _u (sliced from update.sh), pinned to Hungarian so the label assertions on the printed text stay as they were.
+  const U_TABLE = `UPD_LANG=hu\n${fn('_u')}\n`
 
   // ISSUE1891 (#1891): the signal is the com.foo JOB being loaded (`launchctl list`),
   // not a plist on disk -- a plist whose job never ran must be retried.
@@ -184,7 +187,7 @@ describe("update.sh asks the installer for the label (real functions, stub insta
       const installer = join(inst, 'scripts', 'install-channel-keepalive-probe.sh')
       writeFileSync(installer, `#!/bin/bash\nif [ "$1" = "--print-label" ]; then echo com.foo.channel-keepalive-probe; exit 0; fi\necho "INSTALLED $*" >> "${d}/inst.log"\n`)
       chmodSync(installer, 0o755)
-      const script = `INSTALL_DIR="${inst}"\n${fn('install_keepalive_probe_launchd')}\ninstall_keepalive_probe_launchd`
+      const script = `INSTALL_DIR="${inst}"\n${U_TABLE}${fn('install_keepalive_probe_launchd')}\ninstall_keepalive_probe_launchd`
       const bin = stubBin(d, true)
       // `launchctl list <label>` succeeds only for a label marked loaded
       writeFileSync(join(bin, 'launchctl'), `#!/bin/bash\necho "launchctl $*" >> "${d}/launchctl.log"\nif [ "$1" = list ]; then [ -e "${d}/loaded-$2" ]; exit $?; fi\nexit 0\n`)
@@ -224,7 +227,7 @@ describe("update.sh asks the installer for the label (real functions, stub insta
       const bin = stubBin(d, true)
       // launchctl list fails -> not loaded -> install path
       writeFileSync(join(bin, 'launchctl'), `#!/bin/bash\necho "launchctl $*" >> "${d}/launchctl.log"\nexit 1\n`)
-      const r = bash(['-c', `INSTALL_DIR="${inst}"\n${fn('install_stuck_modal_guard_launchd')}\ninstall_stuck_modal_guard_launchd`], {
+      const r = bash(['-c', `INSTALL_DIR="${inst}"\n${U_TABLE}${fn('install_stuck_modal_guard_launchd')}\ninstall_stuck_modal_guard_launchd`], {
         HOME: d,
         PATH: `${bin}:${process.env.PATH}`,
       })

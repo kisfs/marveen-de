@@ -31,7 +31,10 @@ const bash = (script: string, env: Record<string, string> = {}) =>
 const tmp: string[] = []
 const tempDir = () => { const d = mkdtempSync(join(tmpdir(), 'inst-teams-')); tmp.push(d); return d }
 afterEach(() => { for (const d of tmp.splice(0)) rmSync(d, { recursive: true, force: true }) })
-const PRELUDE = ['ok() { echo "ok: $*"; }', 'warn() { echo "warn: $*"; }', '_t() { echo "<$1>"; }', 'DIM="" NC="" BOLD="" ORANGE="" RED="" GREEN=""'].join('\n')
+// The message texts moved into the language table (LANGDEHARD1220): the harness loads the real table, pinned to
+// Hungarian, so the asserted texts are the ones the Hungarian install prints.
+const LANG_HU = [`. '${join(ROOT, 'install-lang.sh')}' >/dev/null 2>&1`, 'MARVEEN_LANG=hu'].join('\n')
+const PRELUDE = ['ok() { echo "ok: $*"; }', 'warn() { echo "warn: $*"; }', LANG_HU, 'DIM="" NC="" BOLD="" ORANGE="" RED="" GREEN=""'].join('\n')
 
 const APP = '11111111-2222-3333-4444-555555555555'
 const TEN = '66666666-7777-8888-9999-000000000000'
@@ -312,7 +315,7 @@ describe('install-linux.sh: root from sudo -i stops at once (Samu 75472, Marveen
   const GUARD = between(SCRIPT, '# --admin-prereq is run with sudo on purpose (admin_prereq_cmd) and is exempt.\n', '\nfi')
   const run = (uid: number, sudoUser: string, adminPrereq: string) => {
     refuse(GUARD)
-    return bash([`id() { echo ${uid}; }`, `ADMIN_PREREQ=${adminPrereq}`, sudoUser ? `SUDO_USER=${sudoUser}` : 'unset SUDO_USER', GUARD, 'echo WENT-ON'].join('\n'))
+    return bash([LANG_HU, `id() { echo ${uid}; }`, `ADMIN_PREREQ=${adminPrereq}`, sudoUser ? `SUDO_USER=${sudoUser}` : 'unset SUDO_USER', GUARD, 'echo WENT-ON'].join('\n'))
   }
   it('root with SUDO_USER (sudo -i, sudo bash) stops with the two ways that work, in both languages', () => {
     const r = run(0, 'zoli', '0')
@@ -337,7 +340,8 @@ describe('install-linux.sh: root from sudo -i stops at once (Samu 75472, Marveen
 })
 
 describe('install-linux.sh: the closing lines name the install\'s channel (Abel 75479, Samu 75482)', () => {
-  const CLOSING = between(SCRIPT, "# EE2392D3 (Abel 75479, Samu 75482): the closing lines name the install's own channel", 'mar valaszolnia kell${NC}"')
+  // The closing texts moved into the language table (LANGDEHARD1220): the slice ends at the call of the "step 2" line.
+  const CLOSING = between(SCRIPT, "# EE2392D3 (Abel 75479, Samu 75482): the closing lines name the install's own channel", 'echo -e "$(_t inst.u242)"')
   const close = (provider: string) => { refuse(CLOSING); return bash([PRELUDE, `CHANNEL_PROVIDER='${provider}'`, CLOSING].join('\n')).stdout }
   it.each([
     ['teams', 'Teams: Irj a botodnak!', '2. Irj a botodnak Teamsben -- mar valaszolnia kell'],

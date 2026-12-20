@@ -61,7 +61,11 @@ for INSTALLER in install-linux.sh install-macos.sh; do
   fi
   assert_eq "no pairing path hardcoded to the legacy dir any more" "0" "$(grep -c 'ACCESS_FILE="$CHANNEL_DIR/access.json"' "$F")"
   assert_contains "the approval writes the same file it read" "$TXT" "with open('\$ACCESS_FILE', 'w') as f:"
-  assert_contains "a missing file is said out loud" "$TXT" 'warn "access.json nem talalhato: $ACCESS_FILE"'
+  # The warning text moved into the language table (LANGDEHARD1220): find its key by the Hungarian text, then
+  # require the installer to print it through that key.
+  MISS_KEY="$(sed -n 's/^ *hu:\(inst\.u[0-9]*\)) echo "access\.json nem talalhato: \$ACCESS_FILE" ;;$/\1/p' "$REPO/install-lang.sh")"
+  assert_contains "the language table carries the missing-file text (one key)" "$MISS_KEY" "inst.u"
+  assert_contains "a missing file is said out loud" "$TXT" "warn \"\$(_t $MISS_KEY)\""
   echo ""
 done
 

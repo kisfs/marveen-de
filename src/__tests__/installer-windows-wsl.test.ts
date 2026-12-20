@@ -8,6 +8,16 @@ import { tmpdir } from 'node:os'
 // pinned here so it cannot come back unnoticed.
 const ps1 = readFileSync('install-windows.ps1', 'utf-8')
 const linux = readFileSync('install-linux.sh', 'utf-8')
+const table = readFileSync('install-lang.sh', 'utf-8')
+
+// The console texts moved into the language table (LANGDEHARD1220): a text is looked up by its Hungarian literal in
+// the table, and the script is searched for the call that prints it.
+const callOf = (literal: string): string => {
+  const esc = literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const keys = [...table.matchAll(new RegExp(`hu:(inst\\.u\\d+)\\) echo "[^\\n]*?${esc}`, 'g'))].map((m) => m[1])
+  expect(keys, `exactly one table entry for: ${literal}`).toHaveLength(1)
+  return `_t ${keys[0]})`
+}
 
 describe('install-windows.ps1 hands the install to install-linux.sh', () => {
   // Multi-line here-strings passed to `wsl bash -c` arrive broken three ways
@@ -77,8 +87,8 @@ describe('install-linux.sh on WSL', () => {
   // The no-systemd branch had its own nohup lines with no running-instance
   // check: re-running the installer started a second poller on the same token.
   it('no-systemd launch goes through the idempotent start.sh', () => {
-    const branch = linux.slice(linux.indexOf('systemd --user nem elerheto'))
-    const end = branch.indexOf('Ujrainditas kesobb')
+    const branch = linux.slice(linux.indexOf(callOf('systemd --user nem elerheto')))
+    const end = branch.indexOf(callOf('Ujrainditas kesobb'))
     const body = branch.slice(0, end)
     expect(body).toContain('scripts/start.sh')
     expect(body).not.toMatch(/nohup .*channels\.sh/)

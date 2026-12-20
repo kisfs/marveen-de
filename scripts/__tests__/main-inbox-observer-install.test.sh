@@ -41,7 +41,10 @@ assert_contains "runs the observer installer" "$MACOS" 'scripts/install-main-inb
 assert_contains "guards on the installer being present" "$MACOS" '[ -x "$INSTALL_DIR/scripts/install-main-inbox-observer.sh" ]'
 # Non-fatal, like the keepalive probe next to it: a failed observer install must
 # not take the whole installation down with it.
-assert_contains "a failure warns instead of aborting" "$MACOS" 'Az inbox-figyelo NEM FUT'
+# LANGDEHARD1220: the warning text moved into the install-lang.sh table; the installer calls it by key, and the Hungarian
+# text is pinned in the table.
+assert_contains "a failure warns instead of aborting" "$MACOS" 'warn "$(_t inst.u310)"'
+assert_contains "and the warning says the observer is NOT running" "$(cat "$REPO/install-lang.sh")" 'hu:inst.u310) echo "Az inbox-figyelo NEM FUT'
 echo ""
 
 # ---------------------------------------------------------------------------
@@ -82,7 +85,12 @@ echo "update.sh install_main_inbox_observer_unit"
 HELPERS="$(awk '/^_user_systemd_up\(\) \{/,/^\}$/' "$REPO/update.sh")
 $(awk '/^ensure_timer_running\(\) \{/,/^\}$/' "$REPO/update.sh")"
 FNBODY="$(awk '/^install_main_inbox_observer_unit\(\) \{/,/^\}$/' "$REPO/update.sh")"
-FN="$HELPERS
+# LANGDEHARD1220: update.sh's console messages moved into the _u language table; the harness gets the real _u, pinned to
+# Hungarian (UPD_LANG=hu).
+UFN="UPD_LANG=hu
+$(awk '/^_u\(\) \{/,/^\}$/' "$REPO/update.sh")"
+FN="$UFN
+$HELPERS
 $FNBODY"
 if [ -z "$FNBODY" ] || ! printf '%s' "$HELPERS" | grep -q '^ensure_timer_running() {'; then
   fail "install_main_inbox_observer_unit() not found in update.sh"

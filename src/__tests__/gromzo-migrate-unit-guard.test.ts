@@ -16,6 +16,10 @@ const UPDATE = readFileSync(join(__dirname, '..', '..', 'update.sh'), 'utf8')
 const A = UPDATE.indexOf('gromzo_channels_unit_restart() {')
 const B = UPDATE.indexOf('\n}\n', UPDATE.indexOf('migrate_gromzo_provider() {')) + 3
 const FNS = UPDATE.slice(A, B)
+// LANGDEHARD1220: update.sh's console messages moved into the _u language table; the harness gets the real _u (sliced
+// from update.sh), pinned to Hungarian, so the asserted one-line message is still the Hungarian text.
+const U_START = UPDATE.indexOf('_u() {')
+const U_TABLE = `UPD_LANG=hu\n${UPDATE.slice(U_START, UPDATE.indexOf('\n}\n', U_START) + 3)}`
 
 interface Case {
   uname?: string
@@ -48,7 +52,7 @@ function run(c: Case) {
   stub('uname', `echo '${c.uname ?? 'Linux'}'`)
   stub('systemctl', `echo "systemctl $*" >> '${log}'\n${c.systemctl === undefined || c.systemctl === 'FAIL' ? 'exit 1' : `echo '${c.systemctl}'`}`)
   stub('node', `echo "node $*" >> '${log}'\ncase " $* " in *" --dry-run "*) echo '${c.dryRun ?? 'gromzo-provider-migrate: would-migrate'}' ;; *) echo 'gromzo-provider-migrate: migrated' ;; esac`)
-  const r = spawnSync('bash', ['-c', ['set -e', `INSTALL_DIR='${inst}'`, FNS, 'migrate_gromzo_provider', 'echo "AFTER rc=$?"'].join('\n')], {
+  const r = spawnSync('bash', ['-c', ['set -e', `INSTALL_DIR='${inst}'`, U_TABLE, FNS, 'migrate_gromzo_provider', 'echo "AFTER rc=$?"'].join('\n')], {
     encoding: 'utf8',
     env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home },
   })

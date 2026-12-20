@@ -52,6 +52,9 @@ TEAMS_ALLOWLIST_PLUGINS="teams@marveen-marketplace"
 DIM= NC=
 ok() { echo "OK \$*"; }
 warn() { echo "WARN \$*"; }
+# the message texts live in the language table (LANGDEHARD1220): the real table, pinned to Hungarian
+. "$REPO/install-lang.sh" >/dev/null 2>&1
+MARVEEN_LANG=hu
 managed_settings_notice() { :; }
 managed_allows_all() { return 1; }
 INSTALL_DIR="$D"

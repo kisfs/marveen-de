@@ -25,8 +25,10 @@ assert_not_contains() { case "$2" in *"$3"*) fail "$1 (unexpected '$3')" ;; *) p
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-FNS=""
-for f in _user_systemd_up ensure_timer_running install_keepalive_probe_timer install_main_inbox_observer_unit; do
+# LANGDEHARD1220: update.sh's console messages moved into the _u language table; the extracted functions get the real
+# _u, pinned to Hungarian (UPD_LANG=hu), so the asserted texts stay the Hungarian ones.
+FNS="UPD_LANG=hu"
+for f in _u _user_systemd_up ensure_timer_running install_keepalive_probe_timer install_main_inbox_observer_unit; do
   body="$(awk "/^${f}\\(\\) \\{/,/^\\}\$/" "$REPO/update.sh")"
   if [ -z "$body" ]; then
     fail "$f() not found in update.sh"; echo; echo "PASS=$PASS FAIL=$FAIL"; exit 1

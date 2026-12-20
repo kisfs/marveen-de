@@ -25,7 +25,9 @@ function block(file: string, start: string, end: string): string {
 }
 
 const MAC = () => block('install-macos.sh', '_NPM_CI_LOG=$(mktemp)', 'unset _NPM_OK\n')
-const LINUX = () => block('install-linux.sh', '_NPM_CI_LOG=$(mktemp)', 'rm -f "$_NPM_CI_LOG"\nok "npm csomagok telepitve"\n')
+// The "npm csomagok telepitve" text moved into the language table (LANGDEHARD1220): the block ends at its call.
+const LINUX_OK_KEY = readFileSync(join(ROOT, 'install-lang.sh'), 'utf-8').match(/hu:(inst\.u\d+)\) echo "npm csomagok telepitve"/)?.[1]
+const LINUX = () => block('install-linux.sh', '_NPM_CI_LOG=$(mktemp)', `rm -f "$_NPM_CI_LOG"\nok "$(_t ${LINUX_OK_KEY})"\n`)
 
 /** Run an installer block in a fresh repo. ciOk: does the stub `npm ci` succeed? */
 function run(snippet: string, ciOk: boolean): { status: string; calls: string; exit: number } {
@@ -54,6 +56,7 @@ esac
 INSTALL_DIR=${JSON.stringify(repo)}; NODE_BIN_DIR=${JSON.stringify(bin)}; DIM=; NC=
 fail() { echo "FAIL: $*" >&2; exit 9; }
 ok() { :; }
+. ${JSON.stringify(join(ROOT, 'install-lang.sh'))} >/dev/null 2>&1; MARVEEN_LANG=hu
 cd "$INSTALL_DIR"
 ${snippet}`
     let exit = 0

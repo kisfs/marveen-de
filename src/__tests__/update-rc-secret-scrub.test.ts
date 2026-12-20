@@ -23,6 +23,9 @@ const fnIn = (src: string, name: string): string => {
   expect(start, `${name} defined`).toBeGreaterThanOrEqual(0)
   return src.slice(start + 1, src.indexOf('\n}\n', start) + 3)
 }
+// LANGDEHARD1220: update.sh's console messages moved into its `_u` language table; the harness slices the table
+// from update.sh and pins Hungarian, so the text these tests assert is the old Hungarian wording.
+const U_TABLE = `UPD_LANG=hu\n${fnIn(update, '_u')}`
 const SHARED = ['ensure_in_rc', 'remove_secret_export_from_rc', 'ensure_secret_reader_in_rc', 'rc_has_secret_export', 'scrub_secret_exports_from_rc']
 const FAKE_TOKEN = 'sk-ant-oat01-' + 'A'.repeat(48)
 const FAKE_KEY = 'sk-ant-api03-' + 'B'.repeat(40)
@@ -39,7 +42,7 @@ function setup(rcText?: string): { home: string; inst: string } {
 }
 // update.sh's own step, cut out of update.sh, run under `set -e` with a faked uname.
 function runUpdateStep(home: string, inst: string, os = 'Linux'): string {
-  const script = `set -e\nORANGE=''; NC=''\nuname(){ echo ${os}; }\n${fnIn(update, 'scrub_rc_secrets')}\nscrub_rc_secrets\necho UPDATE-CONTINUES\n`
+  const script = `set -e\nORANGE=''; NC=''\nuname(){ echo ${os}; }\n${U_TABLE}\n${fnIn(update, 'scrub_rc_secrets')}\nscrub_rc_secrets\necho UPDATE-CONTINUES\n`
   return execFileSync('bash', ['-c', script], { encoding: 'utf-8', env: { PATH: process.env.PATH ?? '', HOME: home, INSTALL_DIR: inst } })
 }
 function shellSees(home: string): string {
@@ -97,7 +100,7 @@ describe('the rc secret scrub reaches already installed Linux machines', () => {
   it('a failing scrub never stops the update (set -e): it is reported and the run goes on', () => {
     const { home, inst } = setup()
     writeFileSync(join(inst, 'scripts', 'lib', 'rc-secrets.sh'), 'scrub_secret_exports_from_rc() { false; }\n')
-    const r = spawnSync('bash', ['-c', `set -e\nORANGE=''; NC=''\nuname(){ echo Linux; }\n${fnIn(update, 'scrub_rc_secrets')}\nscrub_rc_secrets\necho UPDATE-CONTINUES\n`],
+    const r = spawnSync('bash', ['-c', `set -e\nORANGE=''; NC=''\nuname(){ echo Linux; }\n${U_TABLE}\n${fnIn(update, 'scrub_rc_secrets')}\nscrub_rc_secrets\necho UPDATE-CONTINUES\n`],
       { encoding: 'utf-8', env: { PATH: process.env.PATH ?? '', HOME: home, INSTALL_DIR: inst } })
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('FIGYELEM')

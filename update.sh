@@ -36,6 +36,299 @@ fi
 # ── Language (saved by installer, falls back to HU) ──────────────────────────
 MARVEEN_LANG="$(cat "${INSTALL_DIR}/.lang" 2>/dev/null || echo hu)"
 export MARVEEN_LANG
+
+# LANGDEHARD1220: update.sh's own messages in hu/en/de. Its own table, not install-lang.sh: the part before the pull
+# runs with the install-lang.sh of the OLD tree, which does not know these keys. The German edition writes .lang en (its
+# readers know hu/en) and keeps de in AGENT_TEXT_LANG, so a de key there makes these texts German. hu as before.
+UPD_LANG="$MARVEEN_LANG"
+if [ "$UPD_LANG" = en ] && grep -qx 'AGENT_TEXT_LANG=de' "${INSTALL_DIR}/.env" 2>/dev/null; then UPD_LANG=de; fi
+export UPD_LANG  # the detached finalizer reads it (it has no _u table)
+_u() {
+  local key="$1"
+  shift
+  case "${UPD_LANG:-hu}:${key}" in
+    en:upd.p001) echo "${BOLD}Marveen update...${NC} [$(date -u +%Y-%m-%dT%H:%M:%SZ)]" ;;
+    de:upd.p001) echo "${BOLD}Marveen-Update...${NC} [$(date -u +%Y-%m-%dT%H:%M:%SZ)]" ;;
+    en:upd.p002) echo "${RED}ERROR:${NC} The repo is in detached-HEAD state." ;;
+    de:upd.p002) echo "${RED}FEHLER:${NC} Das Repo befindet sich im Detached-HEAD-Zustand." ;;
+    en:upd.p003) echo "       This is a SHALLOW clone with no branch refs, so no switch to main can work here yet." ;;
+    de:upd.p003) echo "       Das ist ein SHALLOW-Klon ohne Branch-Referenzen, deshalb kann ein Wechsel auf main hier noch nicht funktionieren." ;;
+    en:upd.p004) echo "       Fetch the release branch first, then switch to it:" ;;
+    de:upd.p004) echo "       Hole zuerst den Release-Branch und wechsle dann darauf:" ;;
+    en:upd.p005) echo "       Switch to a release branch, then you can start the update again, e.g.:" ;;
+    de:upd.p005) echo "       Wechsle auf einen Release-Branch, dann kannst du das Update erneut starten, z. B.:" ;;
+    en:upd.p006) echo "${RED}ERROR:${NC} Branch '${CURRENT_BRANCH}' does not exist on origin." ;;
+    de:upd.p006) echo "${RED}FEHLER:${NC} Der Branch '${CURRENT_BRANCH}' existiert nicht auf origin." ;;
+    en:upd.p007) echo "       You can only update from a branch that also exists on origin (a tracked branch)." ;;
+    de:upd.p007) echo "       Du kannst nur von einem Branch aus updaten, der auch auf origin existiert (ein getrackter Branch)." ;;
+    en:upd.p008) echo "       Switch to a release branch, e.g.:" ;;
+    de:upd.p008) echo "       Wechsle auf einen Release-Branch, z. B.:" ;;
+    en:upd.p009) echo "${RED}ERROR:${NC} Auto-stash failed. Check: git status" ;;
+    de:upd.p009) echo "${RED}FEHLER:${NC} Auto-Stash fehlgeschlagen. Prüfe: git status" ;;
+    en:upd.p010) echo "${RED}ERROR:${NC} The working tree has uncommitted changes." ;;
+    de:upd.p010) echo "${RED}FEHLER:${NC} Das Arbeitsverzeichnis enthält nicht committete Änderungen." ;;
+    en:upd.p011) echo "${RED}WARNING:${NC} Auto-stash pop failed; the stash remains in 'git stash list'." ;;
+    de:upd.p011) echo "${RED}ACHTUNG:${NC} Auto-Stash-Pop fehlgeschlagen; der Stash bleibt in 'git stash list' erhalten." ;;
+    en:upd.p012) echo "          Conflicted paths were put back to the upstream version: ${STASH_CONFLICT_PATHS}" ;;
+    de:upd.p012) echo "          Die Pfade mit Konflikten wurden auf die Upstream-Version zurückgesetzt: ${STASH_CONFLICT_PATHS}" ;;
+    en:upd.p013) echo "${RED}ERROR:${NC} npm ci was killed (exit 137, SIGKILL) -- most likely the machine ran out of memory." ;;
+    de:upd.p013) echo "${RED}FEHLER:${NC} npm ci wurde beendet (Exit 137, SIGKILL) -- wahrscheinlich ist dem Rechner der Arbeitsspeicher ausgegangen." ;;
+    en:upd.p014) echo "  Check with: dmesg | grep -i 'killed process'  (the lockfile is not the cause)" ;;
+    de:upd.p014) echo "  Prüfe mit: dmesg | grep -i 'killed process'  (die Lockfile ist nicht die Ursache)" ;;
+    en:upd.p015) echo "${RED}ERROR:${NC} npm ci failed (exit code ${rc}). Details: npm ci" ;;
+    de:upd.p015) echo "${RED}FEHLER:${NC} npm ci fehlgeschlagen (Exit-Code ${rc}). Details: npm ci" ;;
+    en:upd.p016) echo "  ${GREEN}✓${NC} Rebase done: ${AHEAD} local commit(s) replayed onto the new upstream, with the owner's approval." ;;
+    de:upd.p016) echo "  ${GREEN}✓${NC} Rebase abgeschlossen: ${AHEAD} lokale(r) Commit(s) mit Zustimmung des Eigentümers auf den neuen Upstream übertragen." ;;
+    en:upd.p017) echo "${RED}ERROR:${NC} rebase conflict in ${REBASE_FILES} (local change ${REBASE_COMMIT}); nothing changed." ;;
+    de:upd.p017) echo "${RED}FEHLER:${NC} Rebase-Konflikt in ${REBASE_FILES} (lokale Änderung ${REBASE_COMMIT}); es wurde nichts geändert." ;;
+    en:upd.p018) echo "  ${GREEN}✓${NC} Already on the latest version ($NEW_VERSION)" ;;
+    de:upd.p018) echo "  ${GREEN}✓${NC} Bereits auf dem neuesten Stand ($NEW_VERSION)" ;;
+    en:upd.p019) echo "  ${GREEN}✓${NC} Already on the latest version ($NEW_VERSION), continuing due to fleet-reseed/regen flag" ;;
+    de:upd.p019) echo "  ${GREEN}✓${NC} Bereits auf dem neuesten Stand ($NEW_VERSION), es geht wegen des fleet-reseed/regen-Flags trotzdem weiter" ;;
+    en:upd.p020) echo "  WARNING: npm audit reported high-severity item(s)." ;;
+    de:upd.p020) echo "  WARNUNG: npm audit hat Funde mit hohem Schweregrad gemeldet." ;;
+    en:upd.p021) echo "${RED}WARNING:${NC} Slack smoke-test FAILED. Check the plugin integration." ;;
+    de:upd.p021) echo "${RED}WARNUNG:${NC} Der Slack-Smoke-Test ist FEHLGESCHLAGEN. Prüfe die Plugin-Integration." ;;
+    en:upd.p022) echo "${RED}WARNING:${NC} Rebuild after stash-restore failed; dist/ may not reflect local changes." ;;
+    de:upd.p022) echo "${RED}WARNUNG:${NC} Der Rebuild nach dem Stash-Restore ist fehlgeschlagen; dist/ spiegelt möglicherweise die lokalen Änderungen nicht wider." ;;
+    en:upd.p023) echo "  ${ORANGE:-}⚠${NC:-} The .env line for ${_ik} is IGNORED: it would loosen a security control. Set it on the Settings page instead." ;;
+    de:upd.p023) echo "  ${ORANGE:-}⚠${NC:-} Die .env-Zeile für ${_ik} wird IGNORIERT: Sie würde eine Sicherheitskontrolle lockern. Setze sie stattdessen auf der Einstellungsseite." ;;
+    en:upd.p024) echo "${GREEN}✓ Update applied (${OLD_VERSION} -> ${NEW_VERSION}); restarting and health-checking...${NC}" ;;
+    de:upd.p024) echo "${GREEN}✓ Update angewendet (${OLD_VERSION} -> ${NEW_VERSION}); Neustart und Health-Check laufen...${NC}" ;;
+    en:upd.u325) echo "ERROR: cannot write to the log file: $UPDATE_LOG" ;;
+    hu:upd.u325) echo "HIBA: nem lehet irni a naplofajlba: $UPDATE_LOG" ;;
+    de:upd.u325) echo "FEHLER: In die Logdatei kann nicht geschrieben werden: $UPDATE_LOG" ;;
+    en:upd.u326) echo "       check the permissions and free space of store/." ;;
+    hu:upd.u326) echo "       ellenorizd a store/ jogosultsagait es szabad helyet." ;;
+    de:upd.u326) echo "       prüfe die Berechtigungen von store/ und den freien Speicherplatz." ;;
+    en:upd.u327) echo "  Local changes stashed (auto-stash)..." ;;
+    hu:upd.u327) echo "  Lokalis valtozasok stash-elve (auto-stash)..." ;;
+    de:upd.u327) echo "  Lokale Änderungen per Stash gesichert (Auto-Stash)..." ;;
+    en:upd.u328) echo "       Commit or stash your changes, then you can restart:" ;;
+    hu:upd.u328) echo "       Commitold vagy stasheld a valtozasokat, majd indithatod ujra:" ;;
+    de:upd.u328) echo "       Committe oder stashe deine Änderungen, danach kannst du neu starten:" ;;
+    en:upd.u329) echo "          Handle it manually: git stash list / git diff HEAD 'stash@{0}' -- <file> / git stash drop (only after checking)" ;;
+    hu:upd.u329) echo "          Manualisan kezeld: git stash list / git diff HEAD 'stash@{0}' -- <fajl> / git stash drop (csak ellenorzes utan)" ;;
+    de:upd.u329) echo "          Manuell erledigen: git stash list / git diff HEAD 'stash@{0}' -- <file> / git stash drop (erst nach der Prüfung)" ;;
+    en:upd.u330) echo "  Restoring the auto-stash (before early exit)..." ;;
+    hu:upd.u330) echo "  Auto-stash visszaallitasa (korai kilepes elott)..." ;;
+    de:upd.u330) echo "  Auto-Stash wird wiederhergestellt (vor dem vorzeitigen Beenden)..." ;;
+    en:upd.u331) echo "${RED}WARNING:${NC} .claude/settings.json was invalid; restored to the HEAD version${save:+ (broken copy: $save)}." ;;
+    hu:upd.u331) echo "${RED}FIGYELEM:${NC} .claude/settings.json ervenytelen volt; visszaallitva a HEAD valtozatra${save:+ (hibas peldany: $save)}." ;;
+    de:upd.u331) echo "${RED}ACHTUNG:${NC} .claude/settings.json war ungültig; auf die HEAD-Version zurückgesetzt${save:+ (fehlerhafte Kopie: $save)}." ;;
+    en:upd.u332) echo "${RED}ERROR:${NC} .claude/settings.json is invalid and cannot be restored; the project hooks will not run." ;;
+    hu:upd.u332) echo "${RED}HIBA:${NC} .claude/settings.json ervenytelen, es nem allithato vissza; a projekt-hookok nem futnak." ;;
+    de:upd.u332) echo "${RED}FEHLER:${NC} .claude/settings.json ist ungültig und lässt sich nicht wiederherstellen; die Projekt-Hooks laufen nicht." ;;
+    en:upd.u333) echo "${RED}WARNING:${NC} invalid agent settings.json: ${bad}" ;;
+    hu:upd.u333) echo "${RED}FIGYELEM:${NC} ervenytelen ugynok-settings.json: ${bad}" ;;
+    de:upd.u333) echo "${RED}ACHTUNG:${NC} ungültige Agent-settings.json: ${bad}" ;;
+    en:upd.u334) echo "  Rolling back to the previous version (${OLD_VERSION})..." ;;
+    hu:upd.u334) echo "  Visszaallitas a korabbi verziora (${OLD_VERSION})..." ;;
+    de:upd.u334) echo "  Es wird auf die frühere Version (${OLD_VERSION}) zurückgesetzt..." ;;
+    en:upd.u335) echo "${RED}ERROR:${NC} the rollback's npm ci failed too; node_modules may be incomplete. Manual intervention needed: npm ci --ignore-scripts --include=dev && npm rebuild esbuild && npm run build" ;;
+    hu:upd.u335) echo "${RED}HIBA:${NC} a visszaallitas npm ci-je is elbukott; a node_modules hianyos lehet. Kezi beavatkozas kell: npm ci --ignore-scripts --include=dev && npm rebuild esbuild && npm run build" ;;
+    de:upd.u335) echo "${RED}FEHLER:${NC} Auch das npm ci des Rollbacks ist fehlgeschlagen; node_modules ist möglicherweise unvollständig. Manuelles Eingreifen nötig: npm ci --ignore-scripts --include=dev && npm rebuild esbuild && npm run build" ;;
+    en:upd.u336) echo "  ${ORANGE}WARNING:${NC} the supplied starting commit (${UPDATE_HOPPED_FROM:0:8}) is not an ancestor of HEAD; the update starts from the current HEAD." ;;
+    hu:upd.u336) echo "  ${ORANGE}FIGYELEM:${NC} az atadott kiindulo commit (${UPDATE_HOPPED_FROM:0:8}) nem a HEAD ose; a frissites a mostani HEAD-rol indul." ;;
+    de:upd.u336) echo "  ${ORANGE}ACHTUNG:${NC} Der übergebene Start-Commit (${UPDATE_HOPPED_FROM:0:8}) ist kein Vorgänger von HEAD; das Update startet vom aktuellen HEAD." ;;
+    en:upd.u337) echo "  ${ORANGE}Warning:${NC} 'git fetch origin ${CURRENT_BRANCH}' failed; the divergence check measures against the last known ${DIVERGENCE_REF} ref, which may be stale." ;;
+    hu:upd.u337) echo "  ${ORANGE}Figyelem:${NC} a 'git fetch origin ${CURRENT_BRANCH}' elbukott; az elteres-ellenorzes az utolso ismert ${DIVERGENCE_REF} refet meri, ami elavult lehet." ;;
+    de:upd.u337) echo "  ${ORANGE}Achtung:${NC} 'git fetch origin ${CURRENT_BRANCH}' ist fehlgeschlagen; die Abweichungsprüfung misst gegen den zuletzt bekannten Ref ${DIVERGENCE_REF}, der veraltet sein kann." ;;
+    en:upd.u338) echo "  ${ORANGE}↻${NC} The local checkout is ${AHEAD} commits ahead and ${BEHIND} commits behind; auto-rebase requested, checking the owner's approval..." ;;
+    hu:upd.u338) echo "  ${ORANGE}↻${NC} A helyi checkout ${AHEAD} committal elore es ${BEHIND} committal hatra van; auto-rebase kerve, a tulaj jovahagyasat ellenorzom..." ;;
+    de:upd.u338) echo "  ${ORANGE}↻${NC} Der lokale Checkout liegt ${AHEAD} Commits vor und ${BEHIND} Commits zurück; Auto-Rebase angefordert, die Freigabe des Inhabers wird geprüft..." ;;
+    en:upd.u339) echo "${RED}ERROR:${NC} the fetch failed, the auto-rebase is skipped (we do not rebase onto a stale origin ref)." ;;
+    hu:upd.u339) echo "${RED}HIBA:${NC} a fetch elbukott, az auto-rebase kimarad (elavult origin-refre nem rebase-elunk)." ;;
+    de:upd.u339) echo "${RED}FEHLER:${NC} Der Fetch ist fehlgeschlagen, der Auto-Rebase entfällt (auf einen veralteten origin-Ref wird nicht rebased)." ;;
+    en:upd.u340) echo "${RED}ERROR:${NC} the auto-rebase did not start (${REBASE_WHY:-unknown}); the checkout is unchanged." ;;
+    hu:upd.u340) echo "${RED}HIBA:${NC} az auto-rebase nem indult (${REBASE_WHY:-unknown}); a checkout valtozatlan." ;;
+    de:upd.u340) echo "${RED}FEHLER:${NC} Das automatische Rebase wurde nicht gestartet (${REBASE_WHY:-unknown}); der Checkout ist unverändert." ;;
+    en:upd.u341) echo "${RED}ERROR:${NC} the local checkout is ${AHEAD} commits ahead and ${BEHIND} commits behind (diverged history); fast-forward is not possible. See: git log @{u}..HEAD" ;;
+    hu:upd.u341) echo "${RED}HIBA:${NC} a helyi checkout ${AHEAD} committal elore es ${BEHIND} committal hatra van (szetvalt elozmeny); fast-forward nem lehetseges. Nezd: git log @{u}..HEAD" ;;
+    de:upd.u341) echo "${RED}FEHLER:${NC} Der lokale Checkout liegt ${AHEAD} Commits vor und ${BEHIND} Commits hinter dem Remote (auseinandergelaufener Verlauf); ein Fast-Forward ist nicht möglich. Siehe: git log @{u}..HEAD" ;;
+    en:upd.u342) echo "  ${ORANGE}Note:${NC} the local checkout is ${AHEAD} commits ahead, not behind -- the download brings nothing new, the update continues." ;;
+    hu:upd.u342) echo "  ${ORANGE}Megjegyzes:${NC} a helyi checkout ${AHEAD} committal elore van, lemaradas nincs -- a letoltes nem hoz ujat, a frissites folytatodik." ;;
+    de:upd.u342) echo "  ${ORANGE}Hinweis:${NC} Der lokale Checkout liegt ${AHEAD} Commits vor und nicht zurück -- der Download bringt nichts Neues, das Update läuft weiter." ;;
+    en:upd.u343) echo "  Downloading (origin/${CURRENT_BRANCH})..." ;;
+    hu:upd.u343) echo "  Letoltes (origin/${CURRENT_BRANCH})..." ;;
+    de:upd.u343) echo "  Download läuft (origin/${CURRENT_BRANCH})..." ;;
+    en:upd.u344) echo "${RED}ERROR:${NC} git pull --ff-only failed for origin/${CURRENT_BRANCH}." ;;
+    hu:upd.u344) echo "${RED}HIBA:${NC} git pull --ff-only sikertelen origin/${CURRENT_BRANCH}." ;;
+    de:upd.u344) echo "${RED}FEHLER:${NC} git pull --ff-only ist für origin/${CURRENT_BRANCH} fehlgeschlagen." ;;
+    en:upd.u345) echo "       An untracked file sits where the new, tracked file should go: ${PULL_BLOCKERS}" ;;
+    hu:upd.u345) echo "       Nem kovetett fajl all az uj, kovetett fajl helyen: ${PULL_BLOCKERS}" ;;
+    de:upd.u345) echo "       Eine nicht versionierte Datei liegt dort, wo die neue, versionierte Datei hin soll: ${PULL_BLOCKERS}" ;;
+    en:upd.u346) echo "  Morning briefing timer fixed (Requires= removed from [Unit]): $(basename "$morn_timer")" ;;
+    hu:upd.u346) echo "  Reggeli-napindito timer javitva (Requires= a [Unit]-bol eltavolitva): $(basename "$morn_timer")" ;;
+    de:upd.u346) echo "  Timer für das Morgen-Briefing repariert (Requires= aus [Unit] entfernt): $(basename "$morn_timer")" ;;
+    en:upd.u347) echo "  WARNING: the channel unit was not writable: $chan_unit" ;;
+    hu:upd.u347) echo "  FIGYELEM: a csatorna-unit nem volt irhato: $chan_unit" ;;
+    de:upd.u347) echo "  ACHTUNG: Die Kanal-Unit war nicht beschreibbar: $chan_unit" ;;
+    en:upd.u348) echo "  Inactive timer started: $timer" ;;
+    hu:upd.u348) echo "  Inaktiv timer elinditva: $timer" ;;
+    de:upd.u348) echo "  Inaktiver Timer gestartet: $timer" ;;
+    en:upd.u349) echo "  WARNING: $timer is not running and could not be started -- start it by hand: systemctl --user enable --now $timer" ;;
+    hu:upd.u349) echo "  FIGYELEM: $timer nem fut, es nem indult el -- inditsd kezzel: systemctl --user enable --now $timer" ;;
+    de:upd.u349) echo "  ACHTUNG: $timer läuft nicht und konnte nicht gestartet werden -- starte ihn von Hand: systemctl --user enable --now $timer" ;;
+    en:upd.u350) echo "  Keepalive probe installed (every 3 minutes, against false respawns): ${_ka_unit}.timer" ;;
+    hu:upd.u350) echo "  Keepalive-szonda telepitve (3 percenkent, hamis respawn ellen): ${_ka_unit}.timer" ;;
+    de:upd.u350) echo "  Keepalive-Sonde installiert (alle 3 Minuten, gegen falsche Respawns): ${_ka_unit}.timer" ;;
+    en:upd.u351) echo "  WARNING: the ${_ka_unit}.timer unit was written, but enabling it failed -- start it by hand: systemctl --user enable --now ${_ka_unit}.timer" ;;
+    hu:upd.u351) echo "  FIGYELEM: ${_ka_unit}.timer unit megirva, de az engedelyezese nem sikerult -- inditsd kezzel: systemctl --user enable --now ${_ka_unit}.timer" ;;
+    de:upd.u351) echo "  ACHTUNG: Die Unit ${_ka_unit}.timer wurde geschrieben, ließ sich aber nicht aktivieren -- starte sie von Hand: systemctl --user enable --now ${_ka_unit}.timer" ;;
+    en:upd.u352) echo "  Keepalive probe installed (every 3 minutes, against false respawns): ${_ka_label}" ;;
+    hu:upd.u352) echo "  Keepalive-szonda telepitve (3 percenkent, hamis respawn ellen): ${_ka_label}" ;;
+    de:upd.u352) echo "  Keepalive-Sonde installiert (alle 3 Minuten, gegen falsche Respawns): ${_ka_label}" ;;
+    en:upd.u353) echo "  WARNING: the keepalive probe is NOT RUNNING (${_ka_label}) -- launchd only runs it inside a GUI login. Fix, from a terminal of the GUI login: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_ka_label}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_ka_label}" ;;
+    hu:upd.u353) echo "  FIGYELEM: a keepalive-szonda NEM FUT (${_ka_label}) -- a launchd csak GUI-bejelentkezesen belul futtatja. Javitas, a GUI-bejelentkezes egy terminaljabol: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_ka_label}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_ka_label}" ;;
+    de:upd.u353) echo "  ACHTUNG: Die Keepalive-Sonde LÄUFT NICHT (${_ka_label}) -- launchd führt ihn nur innerhalb einer GUI-Anmeldung aus. Lösung, in einem Terminal der GUI-Anmeldung: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_ka_label}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_ka_label}" ;;
+    en:upd.u354) echo "  Stuck-window watchdog installed (every minute; by default it only logs, STUCK_MODAL_MODE): ${_sm_label}" ;;
+    hu:upd.u354) echo "  Beragadt-ablak or telepitve (percenkent; alapbol csak naploz, STUCK_MODAL_MODE): ${_sm_label}" ;;
+    de:upd.u354) echo "  Wächter für hängende Fenster installiert (jede Minute; standardmäßig protokolliert er nur, STUCK_MODAL_MODE): ${_sm_label}" ;;
+    en:upd.u355) echo "  WARNING: the stuck-window watchdog is NOT RUNNING (${_sm_label}) -- launchd only runs it inside a GUI login. Fix, from a terminal of the GUI login: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_sm_label}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_sm_label}" ;;
+    hu:upd.u355) echo "  FIGYELEM: a beragadt-ablak or NEM FUT (${_sm_label}) -- a launchd csak GUI-bejelentkezesen belul futtatja. Javitas, a GUI-bejelentkezes egy terminaljabol: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_sm_label}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_sm_label}" ;;
+    de:upd.u355) echo "  ACHTUNG: Der Wächter für hängende Fenster LÄUFT NICHT (${_sm_label}) -- launchd führt ihn nur innerhalb einer GUI-Anmeldung aus. Lösung, in einem Terminal der GUI-Anmeldung: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_sm_label}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_sm_label}" ;;
+    en:upd.u356) echo "  WARNING: ${_mt_unit} stays enabled -- the morning briefing runner task is not present/enabled on this host, and the timer is the only briefing path (MORNCONS1 gate)." ;;
+    hu:upd.u356) echo "  FIGYELEM: ${_mt_unit} engedelyezve marad -- a reggeli-napindito runner-task nincs jelen/engedelyezve ezen a hoston, es a timer az egyetlen napindito-ut (MORNCONS1 kapu)." ;;
+    de:upd.u356) echo "  ACHTUNG: ${_mt_unit} bleibt aktiviert -- die Runner-Aufgabe für das Morgen-Briefing ist auf diesem Host nicht vorhanden bzw. nicht aktiviert, und der Timer ist der einzige Weg für das Briefing (MORNCONS1-Gate)." ;;
+    en:upd.u357) echo "  WARNING: ${_mt_unit} stays enabled -- the registry verdict of the morning briefing runner task is not 'ok' (the runner skips it, or it cannot be verified), and the timer is the only reliable briefing path (MORNCONS1 gate). Check: node $INSTALL_DIR/dist/web/schedule-registry-cli.js verify reggeli-napindito" ;;
+    hu:upd.u357) echo "  FIGYELEM: ${_mt_unit} engedelyezve marad -- a reggeli-napindito runner-task registry-itelete nem 'ok' (a runner kihagyja, vagy nem ellenorizheto), es a timer az egyetlen biztos napindito-ut (MORNCONS1 kapu). Ellenorzes: node $INSTALL_DIR/dist/web/schedule-registry-cli.js verify reggeli-napindito" ;;
+    de:upd.u357) echo "  ACHTUNG: ${_mt_unit} bleibt aktiviert -- das Registry-Urteil der Runner-Aufgabe für das Morgen-Briefing ist nicht 'ok' (der Runner überspringt sie, oder sie lässt sich nicht prüfen), und der Timer ist der einzige verlässliche Weg für das Briefing (MORNCONS1-Gate). Prüfen: node $INSTALL_DIR/dist/web/schedule-registry-cli.js verify reggeli-napindito" ;;
+    en:upd.u358) echo "  Morning 07:27 timer stopped -- the briefing is handled by the 07:30 runner task from the live channel session (MORNCONS1): ${_mt_unit}" ;;
+    hu:upd.u358) echo "  Reggeli 07:27 timer leallitva -- a napinditot a 07:30-as runner-task viszi az elo csatorna-munkamenetbol (MORNCONS1): ${_mt_unit}" ;;
+    de:upd.u358) echo "  Der Timer für 07:27 am Morgen wurde gestoppt -- das Briefing übernimmt die Runner-Aufgabe um 07:30 aus der laufenden Kanal-Sitzung (MORNCONS1): ${_mt_unit}" ;;
+    en:upd.u359) echo "  ${DIM:-}To switch back, if you need the timer path after all: systemctl --user enable --now ${_mt_unit}${NC:-}" ;;
+    hu:upd.u359) echo "  ${DIM:-}Visszakapcsolas, ha megis a timer-ut kell: systemctl --user enable --now ${_mt_unit}${NC:-}" ;;
+    de:upd.u359) echo "  ${DIM:-}Zum Zurückschalten, falls du doch den Timer-Weg brauchst: systemctl --user enable --now ${_mt_unit}${NC:-}" ;;
+    en:upd.u360) echo "  WARNING: disabling ${_mt_unit} failed -- do it by hand: systemctl --user disable --now ${_mt_unit}" ;;
+    hu:upd.u360) echo "  FIGYELEM: ${_mt_unit} disable nem sikerult -- kezzel: systemctl --user disable --now ${_mt_unit}" ;;
+    de:upd.u360) echo "  ACHTUNG: ${_mt_unit} ließ sich nicht deaktivieren -- tu es von Hand: systemctl --user disable --now ${_mt_unit}" ;;
+    en:upd.u361) echo "  Main agent inbox watcher installed (every 5 minutes, launchd)" ;;
+    hu:upd.u361) echo "  Fo-agens inbox-figyelo telepitve (5 percenkent, launchd)" ;;
+    de:upd.u361) echo "  Inbox-Wächter des Hauptagenten installiert (alle 5 Minuten, launchd)" ;;
+    en:upd.u362) echo "  WARNING: the inbox watcher is NOT RUNNING (${_io_l}) -- launchd only runs it inside a GUI login. Fix, from a terminal of the GUI login: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_io_l}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_io_l}" ;;
+    hu:upd.u362) echo "  FIGYELEM: az inbox-figyelo NEM FUT (${_io_l}) -- a launchd csak GUI-bejelentkezesen belul futtatja. Javitas, a GUI-bejelentkezes egy terminaljabol: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_io_l}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_io_l}" ;;
+    de:upd.u362) echo "  ACHTUNG: Der Inbox-Wächter LÄUFT NICHT (${_io_l}) -- launchd führt ihn nur innerhalb einer GUI-Anmeldung aus. Lösung, in einem Terminal der GUI-Anmeldung: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_io_l}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_io_l}" ;;
+    en:upd.u363) echo "  Main agent inbox watcher installed (every 5 minutes, outside the dashboard process): ${_io_unit}.timer" ;;
+    hu:upd.u363) echo "  Fo-agens inbox-figyelo telepitve (5 percenkent, a dashboard folyamaton kivul): ${_io_unit}.timer" ;;
+    de:upd.u363) echo "  Inbox-Wächter des Hauptagenten installiert (alle 5 Minuten, außerhalb des Dashboard-Prozesses): ${_io_unit}.timer" ;;
+    en:upd.u364) echo "  WARNING: the ${_io_unit}.timer unit was written, but enabling it failed -- start it by hand: systemctl --user enable --now ${_io_unit}.timer" ;;
+    hu:upd.u364) echo "  FIGYELEM: ${_io_unit}.timer unit megirva, de az engedelyezese nem sikerult -- inditsd kezzel: systemctl --user enable --now ${_io_unit}.timer" ;;
+    de:upd.u364) echo "  ACHTUNG: Die Unit ${_io_unit}.timer wurde geschrieben, ließ sich aber nicht aktivieren -- starte sie von Hand: systemctl --user enable --now ${_io_unit}.timer" ;;
+    en:upd.u365) echo "  Failure notification unit fixed (old TELEGRAM_ENV line removed): $(basename "$_unit")" ;;
+    hu:upd.u365) echo "  Hiba-ertesito unit javitva (regi TELEGRAM_ENV sor ki): $(basename "$_unit")" ;;
+    de:upd.u365) echo "  Unit für Fehlerbenachrichtigungen repariert (alte TELEGRAM_ENV-Zeile entfernt): $(basename "$_unit")" ;;
+    en:upd.u366) echo "  WARNING: the failure notification unit was not writable: $_unit" ;;
+    hu:upd.u366) echo "  FIGYELEM: a hiba-ertesito unit nem volt irhato: $_unit" ;;
+    de:upd.u366) echo "  ACHTUNG: Die Unit für Fehlerbenachrichtigungen war nicht beschreibbar: $_unit" ;;
+    en:upd.u367) echo "  ${ORANGE}WARNING:${NC} cleaning the secrets out of the shell rc files failed, the next update will try again." ;;
+    hu:upd.u367) echo "  ${ORANGE}FIGYELEM:${NC} a shell rc fajlok titok-takaritasa nem sikerult, a kovetkezo frissites ujraprobalja." ;;
+    de:upd.u367) echo "  ${ORANGE}ACHTUNG:${NC} Die Bereinigung der Shell-rc-Dateien von Zugangsdaten ist fehlgeschlagen, das nächste Update versucht es erneut." ;;
+    en:upd.u368) echo "  Gromzo migration skipped: the restart policy of the channel unit is not always (${_gz_bad_unit}); after \"gromzo ready\" exits with code 0, the channel would stay stopped. Once the unit is Restart=always, the next update makes the switch." ;;
+    hu:upd.u368) echo "  Gromzo-migracio kihagyva: a csatorna-unit ujrainditasi szabalya nem always (${_gz_bad_unit}); a \"gromzo ready\" 0-s kilepese utan a csatorna leallva maradna. Ha a unit Restart=always, a kovetkezo frissites atallitja." ;;
+    de:upd.u368) echo "  Gromzo-Migration übersprungen: Die Neustart-Regel der Kanal-Unit ist nicht always (${_gz_bad_unit}); nach dem Beenden von \"gromzo ready\" mit Code 0 bliebe der Kanal gestoppt. Sobald die Unit auf Restart=always steht, erledigt das nächste Update die Umstellung." ;;
+    en:upd.u369) echo "  ${ORANGE}⚠${NC} autonomy-config.json: the seed merge did not run, the file is unchanged" ;;
+    hu:upd.u369) echo "  ${ORANGE}⚠${NC} autonomy-config.json: a seed-merge nem futott le, a fajl valtozatlan" ;;
+    de:upd.u369) echo "  ${ORANGE}⚠${NC} autonomy-config.json: Der Seed-Merge wurde nicht ausgeführt, die Datei ist unverändert" ;;
+    en:upd.u370) echo "  ${GREEN}✓${NC} Shipped skills/tasks updated: ${SEED_REFRESH_UPDATED} (untouched copies); kept: ${SEED_REFRESH_KEPT} (modified locally)" ;;
+    hu:upd.u370) echo "  ${GREEN}✓${NC} Szallitott skill/feladat frissitve: ${SEED_REFRESH_UPDATED} (erintetlen masolat); megtartva: ${SEED_REFRESH_KEPT} (helyben modositott)" ;;
+    de:upd.u370) echo "  ${GREEN}✓${NC} Mitgelieferte Skills/Aufgaben aktualisiert: ${SEED_REFRESH_UPDATED} (unberührte Kopien); beibehalten: ${SEED_REFRESH_KEPT} (lokal geändert)" ;;
+    en:upd.u371) echo "  ${YELLOW}!${NC} ${SEED_REFRESH_DRIFT} locally modified task config(s) lack a new template key (see above). Decide key by key; do not copy it over all at once." ;;
+    hu:upd.u371) echo "  ${YELLOW}!${NC} ${SEED_REFRESH_DRIFT} helyben modositott feladat-config lemaradt egy uj sablon-kulcsrol (lasd fentebb). Kulcsonkent dontsd el; ne masold at egyben." ;;
+    de:upd.u371) echo "  ${YELLOW}!${NC} Bei ${SEED_REFRESH_DRIFT} lokal geänderten Aufgaben-Konfiguration(en) fehlt ein neuer Vorlagen-Schlüssel (siehe oben). Entscheide Schlüssel für Schlüssel; übernimm nicht alles auf einmal." ;;
+    en:upd.u372) echo "  ${ORANGE:-}⚠${NC:-} Scheduled tasks waiting for manual review (updated, but NOT registered):${SCHED_REVIEW_NAMES}" ;;
+    hu:upd.u372) echo "  ${ORANGE:-}⚠${NC:-} Kezi atnezesre varo utemezett feladatok (frissitve, de NEM regisztralva):${SCHED_REVIEW_NAMES}" ;;
+    de:upd.u372) echo "  ${ORANGE:-}⚠${NC:-} Geplante Aufgaben, die auf eine manuelle Prüfung warten (aktualisiert, aber NICHT registriert):${SCHED_REVIEW_NAMES}" ;;
+    en:upd.u373) echo "  ${ORANGE}⚠${NC} Schedule registration skipped ($_cli is missing):${_names}. On the first update that includes the registry, the dashboard's one-time backfill makes up for this; otherwise, after the build: node $_cli register${_names}" ;;
+    hu:upd.u373) echo "  ${ORANGE}⚠${NC} Utemezes-regisztracio kihagyva (nincs $_cli):${_names}. Az elso, registry-t tartalmazo frissitesnel ezt a dashboard egyszeri backfillje potolja; kulonben build utan: node $_cli register${_names}" ;;
+    de:upd.u373) echo "  ${ORANGE}⚠${NC} Zeitplan-Registrierung übersprungen ($_cli fehlt):${_names}. Beim ersten Update mit Registry holt das einmalige Backfill des Dashboards das nach; andernfalls nach dem Build: node $_cli register${_names}" ;;
+    en:upd.u374) echo "  ${GREEN}✓${NC} Scheduled tasks registered:$(printf ' %s' $(printf '%s\n' $_names | sort -u))" ;;
+    hu:upd.u374) echo "  ${GREEN}✓${NC} Utemezett feladatok regisztralva:$(printf ' %s' $(printf '%s\n' $_names | sort -u))" ;;
+    de:upd.u374) echo "  ${GREEN}✓${NC} Geplante Aufgaben registriert:$(printf ' %s' $(printf '%s\n' $_names | sort -u))" ;;
+    en:upd.u375) echo "  ${ORANGE}⚠${NC} Schedule registration failed:${_names} -- run: node $_cli status" ;;
+    hu:upd.u375) echo "  ${ORANGE}⚠${NC} Utemezes-regisztracio sikertelen:${_names} -- futtasd: node $_cli status" ;;
+    de:upd.u375) echo "  ${ORANGE}⚠${NC} Zeitplan-Registrierung fehlgeschlagen:${_names} -- führe aus: node $_cli status" ;;
+    en:upd.u376) echo "  ${ORANGE}↻${NC} Already on the latest version ($NEW_VERSION), but --rebuild -> rebuild + restart" ;;
+    hu:upd.u376) echo "  ${ORANGE}↻${NC} Mar a legfrissebb verzion ($NEW_VERSION), de --rebuild -> ujraforditas + restart" ;;
+    de:upd.u376) echo "  ${ORANGE}↻${NC} Bereits auf der neuesten Version ($NEW_VERSION), aber --rebuild -> Neubau + Neustart" ;;
+    en:upd.u377) echo "  ${ORANGE}↻${NC} Already on the latest version ($NEW_VERSION), but dist is outdated (built=${BUILT_COMMIT:-none}) -> self-healing rebuild + restart" ;;
+    hu:upd.u377) echo "  ${ORANGE}↻${NC} Mar a legfrissebb verzion ($NEW_VERSION), de a dist elavult (built=${BUILT_COMMIT:-none}) -> ongyogyito ujraforditas + restart" ;;
+    de:upd.u377) echo "  ${ORANGE}↻${NC} Bereits auf der neuesten Version ($NEW_VERSION), aber dist ist veraltet (built=${BUILT_COMMIT:-none}) -> selbstheilender Neubau + Neustart" ;;
+    en:upd.u378) echo "  Updating dependencies (lock-strict)..." ;;
+    hu:upd.u378) echo "  Fuggosegek frissitese (lock-strict)..." ;;
+    de:upd.u378) echo "  Abhängigkeiten werden aktualisiert (lock-strict)..." ;;
+    en:upd.u379) echo "  Security check..." ;;
+    hu:upd.u379) echo "  Biztonsagi ellenorzes..." ;;
+    de:upd.u379) echo "  Sicherheitsprüfung..." ;;
+    en:upd.u380) echo "  The update continues, but please look into it: npm audit --omit=dev" ;;
+    hu:upd.u380) echo "  A frissites folytatodik, de vizsgald meg: npm audit --omit=dev" ;;
+    de:upd.u380) echo "  Das Update läuft weiter, aber sieh es dir bitte an: npm audit --omit=dev" ;;
+    en:upd.u381) echo "  Building..." ;;
+    hu:upd.u381) echo "  Forditas..." ;;
+    de:upd.u381) echo "  Wird gebaut..." ;;
+    en:upd.u382) echo "${RED}ERROR:${NC} build failed. Rolling back to the previous version (${OLD_VERSION})..." ;;
+    hu:upd.u382) echo "${RED}HIBA:${NC} build sikertelen. Visszaallitas a korabbi verziora (${OLD_VERSION})..." ;;
+    de:upd.u382) echo "${RED}FEHLER:${NC} Build fehlgeschlagen. Es wird auf die vorherige Version (${OLD_VERSION}) zurückgesetzt..." ;;
+    en:upd.u383) echo "${RED}ERROR:${NC} the better-sqlite3 module cannot be loaded after the update. Rolling back (${OLD_VERSION})..." ;;
+    hu:upd.u383) echo "${RED}HIBA:${NC} a better-sqlite3 modul nem toltheto be a frissites utan. Visszaallitas (${OLD_VERSION})..." ;;
+    de:upd.u383) echo "${RED}FEHLER:${NC} Das Modul better-sqlite3 lässt sich nach dem Update nicht laden. Es wird zurückgesetzt (${OLD_VERSION})..." ;;
+    en:upd.u384) echo "  ${DIM}Running Node: $(node -v 2>/dev/null || echo '?'). better-sqlite3 13.x needs Node 22 or newer; if you are running below that, update Node and run the update again.${NC}" ;;
+    hu:upd.u384) echo "  ${DIM}Futo Node: $(node -v 2>/dev/null || echo '?'). A better-sqlite3 13.x Node 22 vagy ujabbat igenyel; ha ez alatt futsz, frissitsd a Node-ot es futtasd ujra a frissitest.${NC}" ;;
+    de:upd.u384) echo "  ${DIM}Laufende Node-Version: $(node -v 2>/dev/null || echo '?'). better-sqlite3 13.x braucht Node 22 oder neuer; falls du darunter liegst, aktualisiere Node und starte das Update erneut.${NC}" ;;
+    en:upd.u385) echo "  WARNING: sync-hooks.sh exited with a non-zero code; check it manually." ;;
+    hu:upd.u385) echo "  FIGYELEM: sync-hooks.sh nem-nulla exit; manualisan ellenorizd." ;;
+    de:upd.u385) echo "  ACHTUNG: sync-hooks.sh wurde mit einem Exit-Code ungleich null beendet; prüfe es manuell." ;;
+    en:upd.u386) echo "  ${GREEN}✓${NC} Seed skills: ${SEED_NEW} new, ${SEED_FORCED} updated, ${SEED_SKIP} skipped" ;;
+    hu:upd.u386) echo "  ${GREEN}✓${NC} Seed skills: ${SEED_NEW} új, ${SEED_FORCED} frissítve, ${SEED_SKIP} kihagyva" ;;
+    de:upd.u386) echo "  ${GREEN}✓${NC} Seed-Skills: ${SEED_NEW} neu, ${SEED_FORCED} aktualisiert, ${SEED_SKIP} übersprungen" ;;
+    en:upd.u387) echo "  ${ORANGE}⚠${NC} Seed scheduled tasks skipped: .env is missing or MAIN_AGENT_ID is not set" ;;
+    hu:upd.u387) echo "  ${ORANGE}⚠${NC} Seed scheduled tasks kihagyva: .env hiányzik vagy MAIN_AGENT_ID nincs beállítva" ;;
+    de:upd.u387) echo "  ${ORANGE}⚠${NC} Geplante Seed-Aufgaben übersprungen: .env fehlt oder MAIN_AGENT_ID ist nicht gesetzt" ;;
+    en:upd.u388) echo "  ${GREEN}✓${NC} Seed scheduled tasks: ${SCHED_NEW} new, ${SCHED_FORCED} updated, ${SCHED_SKIP} skipped" ;;
+    hu:upd.u388) echo "  ${GREEN}✓${NC} Seed scheduled tasks: ${SCHED_NEW} új, ${SCHED_FORCED} frissítve, ${SCHED_SKIP} kihagyva" ;;
+    de:upd.u388) echo "  ${GREEN}✓${NC} Geplante Seed-Aufgaben: ${SCHED_NEW} neu, ${SCHED_FORCED} aktualisiert, ${SCHED_SKIP} übersprungen" ;;
+    en:upd.u389) echo "  ${GREEN}✓${NC} Bumblebee threat-intel catalogs installed" ;;
+    hu:upd.u389) echo "  ${GREEN}✓${NC} Bumblebee threat-intel katalógusok telepítve" ;;
+    de:upd.u389) echo "  ${GREEN}✓${NC} Bumblebee-Bedrohungskataloge installiert" ;;
+    en:upd.u390) echo "  ${GREEN}✓${NC} CLAUDE.md re-rendered from the template (previous version saved: CLAUDE.md.backup-*)" ;;
+    hu:upd.u390) echo "  ${GREEN}✓${NC} CLAUDE.md újrarenderelve a sablonból (előző verzió mentve: CLAUDE.md.backup-*)" ;;
+    de:upd.u390) echo "  ${GREEN}✓${NC} CLAUDE.md aus der Vorlage neu erzeugt (vorherige Version gesichert: CLAUDE.md.backup-*)" ;;
+    en:upd.u391) echo "  ${RED}ERROR:${NC} CLAUDE.md cannot be rendered from the template; the old file was left unchanged." ;;
+    hu:upd.u391) echo "  ${RED}HIBA:${NC} a CLAUDE.md nem renderelhető a sablonból; a régi fájl változatlan maradt." ;;
+    de:upd.u391) echo "  ${RED}FEHLER:${NC} CLAUDE.md lässt sich nicht aus der Vorlage erzeugen; die alte Datei blieb unverändert." ;;
+    en:upd.u392) echo "  ${ORANGE}⚠${NC} The main CLAUDE.md refers to inter-agent recipient(s) that do NOT exist on this install:${UNKNOWN}" ;;
+    hu:upd.u392) echo "  ${ORANGE}⚠${NC} A fő CLAUDE.md olyan inter-agent címzett(ek)re hivatkozik ami NEM létezik ezen az installon:${UNKNOWN}" ;;
+    de:upd.u392) echo "  ${ORANGE}⚠${NC} Die Haupt-CLAUDE.md verweist auf Inter-Agent-Empfänger, die auf dieser Installation NICHT existieren:${UNKNOWN}" ;;
+    en:upd.u393) echo "     This is typically a leftover from an old template. Clean it up by hand, or run: ./update.sh --regen-claudemd" ;;
+    hu:upd.u393) echo "     Ez tipikusan egy régi sablon maradéka. Tisztítsd kézzel, vagy futtasd: ./update.sh --regen-claudemd" ;;
+    de:upd.u393) echo "     Das ist meist ein Überbleibsel einer alten Vorlage. Bereinige es von Hand oder führe aus: ./update.sh --regen-claudemd" ;;
+    en:upd.u394) echo "  Rebuilding with the restored local changes..." ;;
+    hu:upd.u394) echo "  Ujraforditas a visszaallitott helyi valtozasokkal..." ;;
+    de:upd.u394) echo "  Neu bauen mit den wiederhergestellten lokalen Änderungen..." ;;
+    en:upd.u397) echo "  Restarting services..." ;;
+    hu:upd.u397) echo "  Szolgaltatasok ujrainditasa..." ;;
+    de:upd.u397) echo "  Dienste werden neu gestartet..." ;;
+    en:upd.u444) echo "  Updater hop: this update.sh continues the update (starting from: ${OLD_VERSION})" ;;
+    hu:upd.u444) echo "  Updater hop: ez az update.sh folytatja a frissitest (kiindulas: ${OLD_VERSION})" ;;
+    de:upd.u444) echo "  Updater-Hop: Dieses update.sh setzt das Update fort (Ausgangsversion: ${OLD_VERSION})" ;;
+    en:upd.u445) echo "  Channel unit fixed (Restart=on-failure -> always): $(basename "$chan_unit")" ;;
+    hu:upd.u445) echo "  Csatorna-unit javitva (Restart=on-failure -> always): $(basename "$chan_unit")" ;;
+    de:upd.u445) echo "  Kanal-Unit repariert (Restart=on-failure -> always): $(basename "$chan_unit")" ;;
+    en:upd.u446) echo "  Syncing hooks..." ;;
+    hu:upd.u446) echo "  Hook-ok szinkronizalasa..." ;;
+    de:upd.u446) echo "  Hooks werden synchronisiert..." ;;
+    en:upd.u447) echo "  Running the Slack smoke test ($SLACK_AGENT)..." ;;
+    hu:upd.u447) echo "  Slack smoke-test futtatasa ($SLACK_AGENT)..." ;;
+    de:upd.u447) echo "  Slack-Smoke-Test wird ausgeführt ($SLACK_AGENT)..." ;;
+    en:upd.u448) echo "  Restoring the auto-stash..." ;;
+    hu:upd.u448) echo "  Auto-stash visszaallitasa..." ;;
+    de:upd.u448) echo "  Auto-Stash wird wiederhergestellt..." ;;
+    en:upd.u449) echo "          Run it by hand: npm run build" ;;
+    hu:upd.u449) echo "          Futtasd kezzel: npm run build" ;;
+    de:upd.u449) echo "          Führe es von Hand aus: npm run build" ;;
+    *) if [ "${UPD_LANG:-hu}" != hu ] && [ "${UPD_LANG:-hu}" != en ]; then UPD_LANG=en _u "$key" "$@"; else echo "$key"; fi ;;
+  esac
+}
 # shellcheck source=install-lang.sh
 source "$(dirname "$0")/install-lang.sh"
 
@@ -320,8 +613,8 @@ fi
 # caller's stderr instead of blowing up later via SIGPIPE when tee
 # cannot open its target and the next echo writes to a closed pipe.
 if ! : >> "$UPDATE_LOG" 2>/dev/null; then
-  echo "HIBA: nem lehet irni a naplofajlba: $UPDATE_LOG" >&2
-  echo "       ellenorizd a store/ jogosultsagait es szabad helyet." >&2
+  echo "$(_u upd.u325)" >&2
+  echo "$(_u upd.u326)" >&2
   exit 4
 fi
 # Redirect stdout+stderr through tee. When this shell exits, the
@@ -333,7 +626,7 @@ fi
 
 echo ""
 if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-  echo -e "${BOLD}Marveen update...${NC} [$(date -u +%Y-%m-%dT%H:%M:%SZ)]"
+  echo -e "$(_u upd.p001)"
 else
   echo -e "${BOLD}Marveen frissítés...${NC} [$(date -u +%Y-%m-%dT%H:%M:%SZ)]"
 fi
@@ -360,7 +653,7 @@ fi
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
 if [ "$CURRENT_BRANCH" = "HEAD" ] || [ -z "$CURRENT_BRANCH" ]; then
   if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-    echo -e "${RED}ERROR:${NC} The repo is in detached-HEAD state."
+    echo -e "$(_u upd.p002)"
   else
     echo -e "${RED}HIBA:${NC} A repo detached-HEAD állapotban van."
   fi
@@ -396,8 +689,8 @@ if [ "$CURRENT_BRANCH" = "HEAD" ] || [ -z "$CURRENT_BRANCH" ]; then
   # steps still come first here.
   if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = "true" ] || [ -f .git/shallow ]; then
     if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-      echo "       This is a SHALLOW clone with no branch refs, so no switch to main can work here yet."
-      echo "       Fetch the release branch first, then switch to it:"
+      echo "$(_u upd.p003)"
+      echo "$(_u upd.p004)"
     else
       echo "       Ez egy SHALLOW klon, ag-ref nelkul, tehat main-re valtani itt meg semmivel nem lehet."
       echo "       Eloszor hozd le a release branchet, es csak utana valts ra:"
@@ -411,7 +704,7 @@ if [ "$CURRENT_BRANCH" = "HEAD" ] || [ -z "$CURRENT_BRANCH" ]; then
     # A #1438-ban szandekosan maradt igy, mert a kartya a regresszio-merest a
     # valtozatlan HU alakra kotte ki; a HU szoveg itt BAJTRA ugyanaz maradt.
     if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-      echo "       Switch to a release branch, then you can start the update again, e.g.:"
+      echo "$(_u upd.p005)"
     else
       echo "       Allj at egy release branchre, majd indithatod ujra a frissitest, pl.:"
     fi
@@ -424,7 +717,7 @@ fi
 # a clear message instead of letting set -e abort mid-run.
 if ! git ls-remote --exit-code --heads origin "$CURRENT_BRANCH" >/dev/null 2>&1; then
   if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-    echo -e "${RED}ERROR:${NC} Branch '${CURRENT_BRANCH}' does not exist on origin."
+    echo -e "$(_u upd.p006)"
   else
     echo -e "${RED}HIBA:${NC} A '${CURRENT_BRANCH}' branch nem létezik az origin-on."
   fi
@@ -433,8 +726,8 @@ if ! git ls-remote --exit-code --heads origin "$CURRENT_BRANCH" >/dev/null 2>&1;
   # mint a Guard 1 uzenete, ezert a ketto EGYUTT valt nyelvet -- egy felig javitott
   # kepernyo rosszabb, mint egy egyseges magyar.
   if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-    echo "       You can only update from a branch that also exists on origin (a tracked branch)."
-    echo "       Switch to a release branch, e.g.:"
+    echo "$(_u upd.p007)"
+    echo "$(_u upd.p008)"
   else
     echo "       Csak az origin-on is meglevo (kovetett) branchrol lehet frissiteni."
     echo "       Allj at egy release branchre, pl.:"
@@ -478,7 +771,7 @@ fi
 DIRTY=$(git status --porcelain --untracked-files=no | grep -vE ' HEARTBEAT\.md$' | head -n 1)
 if [ -n "$DIRTY" ]; then
   if [ "${AUTO_STASH:-0}" = "1" ]; then
-    echo -e "  Lokalis valtozasok stash-elve (auto-stash)..."
+    echo -e "$(_u upd.u327)"
     # Tracked changes only, no -u (#2835). With -u every untracked file went
     # into the stash as a blob, and after the pop those blobs stayed behind as
     # unreachable objects: an install with a large untracked folder (e.g. a
@@ -489,7 +782,7 @@ if [ -n "$DIRTY" ]; then
     # loudly below, with the local file untouched.
     if ! git stash push -m "marveen-update-auto-stash $(date +%Y%m%d-%H%M%S)"; then
       if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-        echo -e "${RED}ERROR:${NC} Auto-stash failed. Check: git status"
+        echo -e "$(_u upd.p009)"
       else
         echo -e "${RED}HIBA:${NC} Auto-stash sikertelen. Nézd meg: git status"
       fi
@@ -498,11 +791,11 @@ if [ -n "$DIRTY" ]; then
     STASHED_AUTO=1
   else
     if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-      echo -e "${RED}ERROR:${NC} The working tree has uncommitted changes."
+      echo -e "$(_u upd.p010)"
     else
       echo -e "${RED}HIBA:${NC} A working tree módosult állapotban van."
     fi
-    echo "       Commitold vagy stasheld a valtozasokat, majd indithatod ujra:"
+    echo "$(_u upd.u328)"
     echo "         git stash"
     exit 3
   fi
@@ -595,13 +888,13 @@ pop_auto_stash() {
   fi
   add_update_warn "Visszakerult: ${STASH_RESTORED:-semmi}. NEM kerult vissza, csak a stash-ben van: ${STASH_NOT_RESTORED:-semmi}. A stash megmaradt (git stash list, \"marveen-update-auto-stash\"); megnezni: git diff HEAD 'stash@{0}' -- <fajl>."
   if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-    echo -e "${RED}WARNING:${NC} Auto-stash pop failed; the stash remains in 'git stash list'."
-    [ -n "$STASH_CONFLICT_PATHS" ] && echo -e "          Conflicted paths were put back to the upstream version: ${STASH_CONFLICT_PATHS}"
+    echo -e "$(_u upd.p011)"
+    [ -n "$STASH_CONFLICT_PATHS" ] && echo -e "$(_u upd.p012)"
   else
     echo -e "${RED}FIGYELEM:${NC} Az auto-stash visszatetele nem sikerult; a stash benne marad a 'git stash list'-ben."
     [ -n "$STASH_CONFLICT_PATHS" ] && echo -e "          Az utkozo fajlok a frissitett valtozatukra alltak vissza: ${STASH_CONFLICT_PATHS}"
   fi
-  echo "          Manualisan kezeld: git stash list / git diff HEAD 'stash@{0}' -- <fajl> / git stash drop (csak ellenorzes utan)"
+  echo "$(_u upd.u329)"
   return 1
 }
 
@@ -613,7 +906,7 @@ pop_auto_stash() {
 # stashed for hours until manually recovered via `git stash apply`.
 restore_stash_before_exit() {
   if [ "$STASHED_AUTO" = "1" ]; then
-    echo -e "  Auto-stash visszaallitasa (korai kilepes elott)..."
+    echo -e "$(_u upd.u330)"
     if ! pop_auto_stash; then
       RESULT_MSG="${RESULT_MSG:+$RESULT_MSG }${UPDATE_WARN}"
       # A clean exit (e.g. "already up to date") must not stay "success".
@@ -665,10 +958,10 @@ settings_json_gate() {
     cp "$f" "$save" 2>/dev/null || save=""
     if git cat-file -e "HEAD:$f" 2>/dev/null && git checkout HEAD -- "$f" >/dev/null 2>&1 && settings_json_valid "$f"; then
       add_update_warn "A .claude/settings.json ervenytelen JSON volt, a frissitett (ervenyes) valtozatra allt vissza${save:+, a hibas peldany: $save}."
-      echo -e "${RED}FIGYELEM:${NC} .claude/settings.json ervenytelen volt; visszaallitva a HEAD valtozatra${save:+ (hibas peldany: $save)}."
+      echo -e "$(_u upd.u331)"
     else
       add_update_warn "A .claude/settings.json ervenytelen JSON, es nem sikerult visszaallitani: a projekt-hookok NEM futnak. Kezi javitas kell."
-      echo -e "${RED}HIBA:${NC} .claude/settings.json ervenytelen, es nem allithato vissza; a projekt-hookok nem futnak."
+      echo -e "$(_u upd.u332)"
     fi
   fi
   for a in agents/*/.claude/settings.json; do
@@ -677,7 +970,7 @@ settings_json_gate() {
   done
   if [ -n "$bad" ]; then
     add_update_warn "Ervenytelen JSON, az ugynok hookjai nem futnak: ${bad}."
-    echo -e "${RED}FIGYELEM:${NC} ervenytelen ugynok-settings.json: ${bad}"
+    echo -e "$(_u upd.u333)"
   fi
   return 0
 }
@@ -697,20 +990,20 @@ npm_ci_failed() {
   local rc="$1"
   if [ "$rc" -eq 137 ]; then
     if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-      echo -e "${RED}ERROR:${NC} npm ci was killed (exit 137, SIGKILL) -- most likely the machine ran out of memory."
-      echo -e "  Check with: dmesg | grep -i 'killed process'  (the lockfile is not the cause)"
+      echo -e "$(_u upd.p013)"
+      echo -e "$(_u upd.p014)"
     else
       echo -e "${RED}HIBA:${NC} az npm ci-t a rendszer leállította (137-es kilépési kód, SIGKILL), valószínűleg elfogyott a memória."
       echo -e "  Ellenőrzés: dmesg | grep -i 'killed process'  (nem a package-lock.json a hiba)"
     fi
   else
     if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-      echo -e "${RED}ERROR:${NC} npm ci failed (exit code ${rc}). Details: npm ci"
+      echo -e "$(_u upd.p015)"
     else
       echo -e "${RED}HIBA:${NC} az npm ci sikertelen (kilépési kód: ${rc}). Részletek: npm ci"
     fi
   fi
-  echo -e "  Visszaallitas a korabbi verziora (${OLD_VERSION})..."
+  echo -e "$(_u upd.u334)"
   local deps_ok=0
   if [ -n "$OLD_VERSION_FULL" ]; then
     git reset --hard "$OLD_VERSION_FULL" >/dev/null 2>&1 || true
@@ -738,7 +1031,7 @@ npm_ci_failed() {
   else
     RESULT_STATUS="failed"
     RESULT_MSG="A frissítés közben ${cause}, és a visszaállítás függőség-telepítése sem sikerült: a kód a korábbi verzión (${OLD_VERSION}) áll, de a node_modules hiányos lehet. Kézi beavatkozás kell: npm ci --ignore-scripts --include=dev, npm rebuild esbuild, majd npm run build."
-    echo -e "${RED}HIBA:${NC} a visszaallitas npm ci-je is elbukott; a node_modules hianyos lehet. Kezi beavatkozas kell: npm ci --ignore-scripts --include=dev && npm rebuild esbuild && npm run build"
+    echo -e "$(_u upd.u335)"
   fi
   restore_stash_before_exit
   exit 6
@@ -756,9 +1049,9 @@ if [ -n "$UPDATE_HOPPED_FROM" ]; then
   if git cat-file -e "${UPDATE_HOPPED_FROM}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$UPDATE_HOPPED_FROM" HEAD 2>/dev/null; then
     OLD_VERSION_FULL="$UPDATE_HOPPED_FROM"
     OLD_VERSION=$(git rev-parse --short "$OLD_VERSION_FULL" 2>/dev/null || echo "unknown")
-    echo -e "  Updater hop: ez az update.sh folytatja a frissitest (kiindulas: ${OLD_VERSION})"
+    echo -e "$(_u upd.u444)"
   else
-    echo -e "  ${ORANGE}FIGYELEM:${NC} az atadott kiindulo commit (${UPDATE_HOPPED_FROM:0:8}) nem a HEAD ose; a frissites a mostani HEAD-rol indul."
+    echo -e "$(_u upd.u336)"
     UPDATE_HOPPED_FROM=""
   fi
 fi
@@ -790,7 +1083,7 @@ RESULT_PHASE="pull"
 DIVERGENCE_REF="FETCH_HEAD"
 if ! git fetch --quiet origin "$CURRENT_BRANCH" 2>>"$INSTALL_DIR/store/update.log"; then
   DIVERGENCE_REF="origin/${CURRENT_BRANCH}"
-  echo -e "  ${ORANGE}Figyelem:${NC} a 'git fetch origin ${CURRENT_BRANCH}' elbukott; az elteres-ellenorzes az utolso ismert ${DIVERGENCE_REF} refet meri, ami elavult lehet."
+  echo -e "$(_u upd.u337)"
 fi
 AHEAD=$(git rev-list --count "${DIVERGENCE_REF}..HEAD" 2>/dev/null || echo 0)
 BEHIND=$(git rev-list --count "HEAD..${DIVERGENCE_REF}" 2>/dev/null || echo 0)
@@ -817,13 +1110,13 @@ if [ "${AHEAD:-0}" -gt 0 ] && [ "${BEHIND:-0}" -gt 0 ]; then
   # AUTOUPDATEDIVERG1110 2nd PR (AUTOUPDATEDIVERG1110 plan, point 3): the switch is the approval id alone. UPDATE_AUTO_REBASE
   # is gone (#2676 had already made it insufficient); a run that only sets it takes the refusal below.
   if [ -n "${UPDATE_REBASE_APPROVAL:-}" ]; then
-    echo -e "  ${ORANGE}↻${NC} A helyi checkout ${AHEAD} committal elore es ${BEHIND} committal hatra van; auto-rebase kerve, a tulaj jovahagyasat ellenorzom..."
+    echo -e "$(_u upd.u338)"
     # A FAILED fetch must NOT fall through to the rebase: rebasing onto a stale
     # origin ref does not error, it just quietly does something other than what
     # the operator asked for. Bail out to the same loud refusal as a conflict.
     if ! git fetch origin "$CURRENT_BRANCH" --quiet 2>>"$INSTALL_DIR/store/update.log"; then
       RESULT_MSG="Auto-rebase megszakitva: a 'git fetch origin ${CURRENT_BRANCH}' elbukott, igy csak egy ELAVULT origin-refre lehetne rebase-elni. Nezd: store/update.log"
-      echo -e "${RED}HIBA:${NC} a fetch elbukott, az auto-rebase kimarad (elavult origin-refre nem rebase-elunk)."
+      echo -e "$(_u upd.u339)"
       bash "$INSTALL_DIR/scripts/notify.sh" "🔴 Dashboard update: a fetch elbukott, az auto-rebase kimaradt. Részletek: store/update.log" >/dev/null 2>&1 || true
       restore_stash_before_exit
       exit 5
@@ -854,7 +1147,7 @@ if [ "${AHEAD:-0}" -gt 0 ] && [ "${BEHIND:-0}" -gt 0 ]; then
     case "$REBASE_RC" in
       0)
         if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-          echo -e "  ${GREEN}✓${NC} Rebase done: ${AHEAD} local commit(s) replayed onto the new upstream, with the owner's approval."
+          echo -e "$(_u upd.p016)"
           RESULT_MSG="${AHEAD} local commit(s) replayed onto origin/${CURRENT_BRANCH} with the owner's approval. Recovery ref: ${REBASE_BACKUP}."
         else
           echo -e "  ${GREEN}✓${NC} Rebase kesz: ${AHEAD} helyi modositas atrakva a friss upstreamre, a tulajdonos jovahagyasaval."
@@ -869,7 +1162,7 @@ if [ "${AHEAD:-0}" -gt 0 ] && [ "${BEHIND:-0}" -gt 0 ]; then
         # link, so the alert gets & < > escaped once (Dani 74994 N5); the result file keeps the raw text.
         if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
           RESULT_MSG="The update did not run, nothing changed. Your local change ${REBASE_COMMIT} \"${REBASE_SUBJECT}\" conflicts with the new version in: ${REBASE_FILES}. To do: adapt that local change to the new version by hand (a developer or support), then ask for the update again. Recovery ref: ${REBASE_BACKUP}."
-          echo -e "${RED}ERROR:${NC} rebase conflict in ${REBASE_FILES} (local change ${REBASE_COMMIT}); nothing changed."
+          echo -e "$(_u upd.p017)"
         else
           RESULT_MSG="A frissítés nem futott le, semmi nem változott. A(z) ${REBASE_COMMIT} \"${REBASE_SUBJECT}\" helyi módosítás ütközik az új verzióval ezekben a fájlokban: ${REBASE_FILES}. Teendő: a helyi módosítást kézzel kell az új verzióhoz igazítani (fejlesztő vagy a support), utána a frissítést újra lehet kérni. Mentés: ${REBASE_BACKUP}."
           echo -e "${RED}HIBA:${NC} rebase-utkozes: ${REBASE_FILES} (helyi modositas ${REBASE_COMMIT}); semmi nem valtozott."
@@ -891,24 +1184,24 @@ if [ "${AHEAD:-0}" -gt 0 ] && [ "${BEHIND:-0}" -gt 0 ]; then
         else
           RESULT_MSG="A frissítés nem futott le, semmi nem változott: a(z) ${AHEAD} helyi módosítás átrakásához a tulajdonos jóváhagyása kell, pontosan erre a frissítésre (${REBASE_WHY:-unknown}). A dashboard frissítés-ablakában vagy az ügynököd útján kérhető."
         fi
-        echo -e "${RED}HIBA:${NC} az auto-rebase nem indult (${REBASE_WHY:-unknown}); a checkout valtozatlan."
+        echo -e "$(_u upd.u340)"
         restore_stash_before_exit
         exit 5
         ;;
     esac
   else
     RESULT_MSG="A helyi checkout ${AHEAD} committal elore es ${BEHIND} committal hatra van az upstreamhez kepest (szetvalt elozmeny); a fast-forward frissites nem lehetseges. A helyi modositasok atrakasahoz tulaj-jovahagyas kell: a dashboard frissites-ablaka, vagy bash scripts/update-rebase-request.sh."
-    echo -e "${RED}HIBA:${NC} a helyi checkout ${AHEAD} committal elore es ${BEHIND} committal hatra van (szetvalt elozmeny); fast-forward nem lehetseges. Nezd: git log @{u}..HEAD"
+    echo -e "$(_u upd.u341)"
     restore_stash_before_exit
     exit 5
   fi
 fi
 if [ "${AHEAD:-0}" -gt 0 ]; then
-  echo -e "  ${ORANGE}Megjegyzes:${NC} a helyi checkout ${AHEAD} committal elore van, lemaradas nincs -- a letoltes nem hoz ujat, a frissites folytatodik."
+  echo -e "$(_u upd.u342)"
 fi
 
 # Pull latest, NON-fatal under set -e so a diverged/network failure is reported.
-echo -e "  Letoltes (origin/${CURRENT_BRANCH})..."
+echo -e "$(_u upd.u343)"
 if ! retry 3 3 git pull --ff-only origin "$CURRENT_BRANCH"; then
   # #2835: an untracked local file at a path the upstream now tracks blocks the
   # fast-forward. git leaves the file alone; name it, so the message does not
@@ -930,8 +1223,8 @@ if ! retry 3 3 git pull --ff-only origin "$CURRENT_BRANCH"; then
   else
     RESULT_MSG="git pull --ff-only sikertelen (divergencia vagy halozati hiba). Nezd: git status; git log @{u}..HEAD"
   fi
-  echo -e "${RED}HIBA:${NC} git pull --ff-only sikertelen origin/${CURRENT_BRANCH}."
-  [ -n "$PULL_BLOCKERS" ] && echo -e "       Nem kovetett fajl all az uj, kovetett fajl helyen: ${PULL_BLOCKERS}"
+  echo -e "$(_u upd.u344)"
+  [ -n "$PULL_BLOCKERS" ] && echo -e "$(_u upd.u345)"
   restore_stash_before_exit
   exit 5
 fi
@@ -996,7 +1289,7 @@ repair_morning_timer() {
     if grep -q '^Requires=.*-morning\.service' "$morn_timer"; then
       sed -i.marveen-bak '/^Requires=.*-morning\.service/d' "$morn_timer" && rm -f "${morn_timer}.marveen-bak"
       systemctl --user daemon-reload 2>/dev/null || true
-      echo -e "  Reggeli-napindito timer javitva (Requires= a [Unit]-bol eltavolitva): $(basename "$morn_timer")"
+      echo -e "$(_u upd.u346)"
     fi
   done
   return 0
@@ -1019,9 +1312,9 @@ migrate_channels_restart() {
       if sed -i.marveen-bak 's/^Restart=on-failure[[:space:]]*$/Restart=always/' "$chan_unit" 2>/dev/null; then
         rm -f "${chan_unit}.marveen-bak"
         _patched=1
-        echo -e "  Csatorna-unit javitva (Restart=on-failure -> always): $(basename "$chan_unit")"
+        echo -e "$(_u upd.u445)"
       else
-        echo -e "  FIGYELEM: a csatorna-unit nem volt irhato: $chan_unit"
+        echo -e "$(_u upd.u347)"
       fi
     fi
   done
@@ -1062,9 +1355,9 @@ ensure_timer_running() {
     masked|masked-runtime) return 0 ;;
   esac
   if systemctl --user enable --now "$timer" >/dev/null 2>&1; then
-    echo -e "  Inaktiv timer elinditva: $timer"
+    echo -e "$(_u upd.u348)"
   else
-    echo -e "  FIGYELEM: $timer nem fut, es nem indult el -- inditsd kezzel: systemctl --user enable --now $timer"
+    echo -e "$(_u upd.u349)"
   fi
   return 0
 }
@@ -1141,9 +1434,9 @@ WantedBy=timers.target
 EOF
     systemctl --user daemon-reload 2>/dev/null || true
     if systemctl --user enable --now "${_ka_unit}.timer" >/dev/null 2>&1; then
-      echo -e "  Keepalive-szonda telepitve (3 percenkent, hamis respawn ellen): ${_ka_unit}.timer"
+      echo -e "$(_u upd.u350)"
     else
-      echo -e "  FIGYELEM: ${_ka_unit}.timer unit megirva, de az engedelyezese nem sikerult -- inditsd kezzel: systemctl --user enable --now ${_ka_unit}.timer"
+      echo -e "$(_u upd.u351)"
     fi
   done
   return 0
@@ -1180,9 +1473,9 @@ install_keepalive_probe_launchd() {
     return 0
   fi
   if "$_ka_installer" --load >/dev/null 2>&1; then
-    echo -e "  Keepalive-szonda telepitve (3 percenkent, hamis respawn ellen): ${_ka_label}"
+    echo -e "$(_u upd.u352)"
   else
-    echo -e "  FIGYELEM: a keepalive-szonda NEM FUT (${_ka_label}) -- a launchd csak GUI-bejelentkezesen belul futtatja. Javitas, a GUI-bejelentkezes egy terminaljabol: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_ka_label}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_ka_label}"
+    echo -e "$(_u upd.u353)"
   fi
   return 0
 }
@@ -1215,9 +1508,9 @@ install_stuck_modal_guard_launchd() {
     return 0
   fi
   if "$_sm_installer" --load >/dev/null 2>&1; then
-    echo -e "  Beragadt-ablak or telepitve (percenkent; alapbol csak naploz, STUCK_MODAL_MODE): ${_sm_label}"
+    echo -e "$(_u upd.u354)"
   else
-    echo -e "  FIGYELEM: a beragadt-ablak or NEM FUT (${_sm_label}) -- a launchd csak GUI-bejelentkezesen belul futtatja. Javitas, a GUI-bejelentkezes egy terminaljabol: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_sm_label}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_sm_label}"
+    echo -e "$(_u upd.u355)"
   fi
   return 0
 }
@@ -1286,7 +1579,7 @@ park_morning_timer() {
       # MORNCONS1 condition 1: without the runner task this timer is the only
       # briefing path -- do NOT park it, do NOT write the marker (retry on the
       # next update check, once the dashboard has seeded the task).
-      echo -e "  FIGYELEM: ${_mt_unit} engedelyezve marad -- a reggeli-napindito runner-task nincs jelen/engedelyezve ezen a hoston, es a timer az egyetlen napindito-ut (MORNCONS1 kapu)."
+      echo -e "$(_u upd.u356)"
       _park_blocked=1
       continue
     fi
@@ -1301,17 +1594,17 @@ park_morning_timer() {
       _mt_vrc=0
       sched_task_verified_ok reggeli-napindito || _mt_vrc=$?
       if [ "$_mt_vrc" != "0" ]; then
-        echo -e "  FIGYELEM: ${_mt_unit} engedelyezve marad -- a reggeli-napindito runner-task registry-itelete nem 'ok' (a runner kihagyja, vagy nem ellenorizheto), es a timer az egyetlen biztos napindito-ut (MORNCONS1 kapu). Ellenorzes: node $INSTALL_DIR/dist/web/schedule-registry-cli.js verify reggeli-napindito"
+        echo -e "$(_u upd.u357)"
         _park_blocked=1
         continue
       fi
     fi
     if systemctl --user disable --now "$_mt_unit" >/dev/null 2>&1; then
-      echo -e "  Reggeli 07:27 timer leallitva -- a napinditot a 07:30-as runner-task viszi az elo csatorna-munkamenetbol (MORNCONS1): ${_mt_unit}"
-      echo -e "  ${DIM:-}Visszakapcsolas, ha megis a timer-ut kell: systemctl --user enable --now ${_mt_unit}${NC:-}"
+      echo -e "$(_u upd.u358)"
+      echo -e "$(_u upd.u359)"
       _parked_units="$_parked_units $_mt_unit"
     else
-      echo -e "  FIGYELEM: ${_mt_unit} disable nem sikerult -- kezzel: systemctl --user disable --now ${_mt_unit}"
+      echo -e "$(_u upd.u360)"
       _park_blocked=1
     fi
   done
@@ -1337,10 +1630,10 @@ install_main_inbox_observer_unit() {
   if [ "$(uname -s)" = "Darwin" ]; then
     [ -x "$INSTALL_DIR/scripts/install-main-inbox-observer.sh" ] || return 0
     if "$INSTALL_DIR/scripts/install-main-inbox-observer.sh" --load >/dev/null 2>&1; then
-      echo -e "  Fo-agens inbox-figyelo telepitve (5 percenkent, launchd)"
+      echo -e "$(_u upd.u361)"
     else
       _io_l="$("$INSTALL_DIR/scripts/install-main-inbox-observer.sh" --print-label 2>/dev/null | head -1)"
-      echo -e "  FIGYELEM: az inbox-figyelo NEM FUT (${_io_l}) -- a launchd csak GUI-bejelentkezesen belul futtatja. Javitas, a GUI-bejelentkezes egy terminaljabol: launchctl bootstrap gui/$(id -u) \"$HOME/Library/LaunchAgents/${_io_l}.plist\" 2>/dev/null; launchctl kickstart gui/$(id -u)/${_io_l}"
+      echo -e "$(_u upd.u362)"
     fi
     return 0
   fi
@@ -1392,9 +1685,9 @@ WantedBy=timers.target
 EOF
     systemctl --user daemon-reload 2>/dev/null || true
     if systemctl --user enable --now "${_io_unit}.timer" >/dev/null 2>&1; then
-      echo -e "  Fo-agens inbox-figyelo telepitve (5 percenkent, a dashboard folyamaton kivul): ${_io_unit}.timer"
+      echo -e "$(_u upd.u363)"
     else
-      echo -e "  FIGYELEM: ${_io_unit}.timer unit megirva, de az engedelyezese nem sikerult -- inditsd kezzel: systemctl --user enable --now ${_io_unit}.timer"
+      echo -e "$(_u upd.u364)"
     fi
   done
   return 0
@@ -1427,10 +1720,10 @@ strip_legacy_notifier_telegram_env() {
          && cat "${_unit}.marveen-new" >"$_unit" 2>/dev/null; then
         rm -f "${_unit}.marveen-new"
         _patched=1
-        echo -e "  Hiba-ertesito unit javitva (regi TELEGRAM_ENV sor ki): $(basename "$_unit")"
+        echo -e "$(_u upd.u365)"
       else
         rm -f "${_unit}.marveen-new"
-        echo -e "  FIGYELEM: a hiba-ertesito unit nem volt irhato: $_unit"
+        echo -e "$(_u upd.u366)"
       fi
     fi
   done
@@ -1452,7 +1745,7 @@ scrub_rc_secrets() {
   [ "$(uname -s 2>/dev/null)" = "Linux" ] || return 0
   [ -f "$INSTALL_DIR/scripts/lib/rc-secrets.sh" ] || return 0
   ( . "$INSTALL_DIR/scripts/lib/rc-secrets.sh" && scrub_secret_exports_from_rc ) \
-    || echo -e "  ${ORANGE}FIGYELEM:${NC} a shell rc fajlok titok-takaritasa nem sikerult, a kovetkezo frissites ujraprobalja."
+    || echo -e "$(_u upd.u367)"
   return 0
 }
 
@@ -1499,7 +1792,7 @@ migrate_gromzo_provider() {
   if [ -n "$_gz_bad_unit" ]; then
     # only said where the migration WOULD run: any other install has nothing to be told
     if node "$INSTALL_DIR/scripts/gromzo-provider-migrate.mjs" "$INSTALL_DIR" --dry-run 2>/dev/null | grep -q 'would-migrate'; then
-      echo -e "  Gromzo-migracio kihagyva: a csatorna-unit ujrainditasi szabalya nem always (${_gz_bad_unit}); a \"gromzo ready\" 0-s kilepese utan a csatorna leallva maradna. Ha a unit Restart=always, a kovetkezo frissites atallitja."
+      echo -e "$(_u upd.u368)"
     fi
     return 0
   fi
@@ -1542,7 +1835,7 @@ autonomy_config_merge() {
     "added=0 raised=-") ;;
     added=*) echo -e "  ${GREEN}✓${NC} autonomy-config.json: ${out}" ;;
     # Never silent: a run that printed nothing did not merge (an unreadable file, or the script did not run).
-    *) echo -e "  ${ORANGE}⚠${NC} autonomy-config.json: a seed-merge nem futott le, a fajl valtozatlan" ;;
+    *) echo -e "$(_u upd.u369)" ;;
   esac
   return 0
 }
@@ -1626,15 +1919,15 @@ run_seed_refresh() {
   seed_refresh_groups
   SEED_REFRESH_DRIFT="${SEED_REFRESH_DRIFT:-0}"
   if [ "$SEED_REFRESH_UPDATED" -gt 0 ] || [ "$SEED_REFRESH_DRIFT" -gt 0 ]; then
-    echo -e "  ${GREEN}✓${NC} Szallitott skill/feladat frissitve: ${SEED_REFRESH_UPDATED} (erintetlen masolat); megtartva: ${SEED_REFRESH_KEPT} (helyben modositott)"
+    echo -e "$(_u upd.u370)"
   fi
   if [ "$SEED_REFRESH_DRIFT" -gt 0 ]; then
-    echo -e "  ${YELLOW}!${NC} ${SEED_REFRESH_DRIFT} helyben modositott feladat-config lemaradt egy uj sablon-kulcsrol (lasd fentebb). Kulcsonkent dontsd el; ne masold at egyben."
+    echo -e "$(_u upd.u371)"
   fi
   # Scheduled-task registry: one summary line at the end, so an unattended auto-update log
   # shows every refreshed-but-unregistered task in one place.
   if [ -n "$(echo "${SCHED_REVIEW_NAMES:-}" | tr -d ' ')" ]; then
-    echo -e "  ${ORANGE:-}⚠${NC:-} Kezi atnezesre varo utemezett feladatok (frissitve, de NEM regisztralva):${SCHED_REVIEW_NAMES}"
+    echo -e "$(_u upd.u372)"
   fi
   return 0
 }
@@ -1653,14 +1946,14 @@ register_seeded_schedules() {
   [ -n "$(echo "$_names" | tr -d ' ')" ] || return 0
   _cli="$INSTALL_DIR/dist/web/schedule-registry-cli.js"
   if [ ! -f "$_cli" ] || ! command -v node >/dev/null 2>&1; then
-    echo -e "  ${ORANGE}⚠${NC} Utemezes-regisztracio kihagyva (nincs $_cli):${_names}. Az elso, registry-t tartalmazo frissitesnel ezt a dashboard egyszeri backfillje potolja; kulonben build utan: node $_cli register${_names}"
+    echo -e "$(_u upd.u373)"
     return 0
   fi
   # shellcheck disable=SC2086 # word-splitting the name list is intended
   if node "$_cli" register --source update-sh $(printf '%s\n' $_names | sort -u) >/dev/null 2>&1; then
-    echo -e "  ${GREEN}✓${NC} Utemezett feladatok regisztralva:$(printf ' %s' $(printf '%s\n' $_names | sort -u))"
+    echo -e "$(_u upd.u374)"
   else
-    echo -e "  ${ORANGE}⚠${NC} Utemezes-regisztracio sikertelen:${_names} -- futtasd: node $_cli status"
+    echo -e "$(_u upd.u375)"
   fi
   return 0
 }
@@ -1724,13 +2017,13 @@ if [ "$OLD_VERSION" = "$NEW_VERSION" ]; then
     # The dep-install diff (OLD..NEW) is empty here, so npm ci stays skipped;
     # only the rebuild + restart we actually need will run.
     if [ "$FORCE_REBUILD" = "1" ]; then
-      echo -e "  ${ORANGE}↻${NC} Mar a legfrissebb verzion ($NEW_VERSION), de --rebuild -> ujraforditas + restart"
+      echo -e "$(_u upd.u376)"
     else
-      echo -e "  ${ORANGE}↻${NC} Mar a legfrissebb verzion ($NEW_VERSION), de a dist elavult (built=${BUILT_COMMIT:-none}) -> ongyogyito ujraforditas + restart"
+      echo -e "$(_u upd.u377)"
     fi
   elif [ "$RESEED_FLEET" != "1" ] && [ "$REGEN_CLAUDEMD" != "1" ]; then
     if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-      echo -e "  ${GREEN}✓${NC} Already on the latest version ($NEW_VERSION)"
+      echo -e "$(_u upd.p018)"
     else
       echo -e "  ${GREEN}✓${NC} Már a legfrissebb verzión vagy ($NEW_VERSION)"
     fi
@@ -1755,7 +2048,7 @@ if [ "$OLD_VERSION" = "$NEW_VERSION" ]; then
     # == HEAD), so skip the dep-install + build below and jump to the
     # seed/identity refresh.
     if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-      echo -e "  ${GREEN}✓${NC} Already on the latest version ($NEW_VERSION), continuing due to fleet-reseed/regen flag"
+      echo -e "$(_u upd.p019)"
     else
       echo -e "  ${GREEN}✓${NC} Már a legfrissebb verzión ($NEW_VERSION), folytatás a kért fleet-reseed/regen miatt"
     fi
@@ -1772,7 +2065,7 @@ fi
 # gets a loud stop with a CVE pointer instead of silently running a
 # patched-over malicious dep.
 if git diff "$OLD_VERSION" "$NEW_VERSION" --name-only | grep -qE "^package(-lock)?\.json$"; then
-  echo -e "  Fuggosegek frissitese (lock-strict)..."
+  echo -e "$(_u upd.u378)"
   RESULT_PHASE="npm-ci"
   # --include=dev is load-bearing (AUTOUPDNODEENV905): with NODE_ENV=production
   # in the caller's environment npm defaults to omit=dev, which prunes the
@@ -1791,14 +2084,14 @@ if git diff "$OLD_VERSION" "$NEW_VERSION" --name-only | grep -qE "^package(-lock
   # upgraded install: new source + new node_modules + stale dist/ + old
   # services. Instead, warn loudly and continue; the operator decides
   # whether to roll back.
-  echo -e "  Biztonsagi ellenorzes..."
+  echo -e "$(_u upd.u379)"
   if ! npm audit --audit-level=high --omit=dev --silent; then
     if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-      echo -e "  WARNING: npm audit reported high-severity item(s)."
+      echo -e "$(_u upd.p020)"
     else
       echo -e "  FIGYELEM: npm audit magas-súlyosságú tételt jelzett."
     fi
-    echo -e "  A frissites folytatodik, de vizsgald meg: npm audit --omit=dev"
+    echo -e "$(_u upd.u380)"
   fi
 fi
 
@@ -1820,9 +2113,9 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
   # Rebuild. On failure, auto-rollback to the pre-update commit (safe ff-only
   # ancestor) and rebuild that, leaving the box on a WORKING old version rather
   # than git=NEW/dist=OLD.
-  echo -e "  Forditas..."
+  echo -e "$(_u upd.u381)"
   if ! retry 2 3 npm run build --silent; then
-    echo -e "${RED}HIBA:${NC} build sikertelen. Visszaallitas a korabbi verziora (${OLD_VERSION})..."
+    echo -e "$(_u upd.u382)"
     UNTRACKED_NOTE="$(untracked_src_ts_note)"
     [ -n "$UNTRACKED_NOTE" ] && printf ' %s\n' "$UNTRACKED_NOTE"
     if [ -n "$OLD_VERSION_FULL" ]; then
@@ -1851,11 +2144,11 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
   # loads) WHILE IT IS STILL RUNNING, rather than restarting into a dashboard
   # that cannot open its database.
   if ! native_module_loads; then
-    echo -e "${RED}HIBA:${NC} a better-sqlite3 modul nem toltheto be a frissites utan. Visszaallitas (${OLD_VERSION})..."
+    echo -e "$(_u upd.u383)"
     # #950 follow-up: name the Node version and the requirement, so a host still
     # on Node 20 learns WHY every update rolls back (better-sqlite3 13.x needs
     # Node >=22) instead of only seeing "the module cannot load".
-    echo -e "  ${DIM}Futo Node: $(node -v 2>/dev/null || echo '?'). A better-sqlite3 13.x Node 22 vagy ujabbat igenyel; ha ez alatt futsz, frissitsd a Node-ot es futtasd ujra a frissitest.${NC}"
+    echo -e "$(_u upd.u384)"
     if [ -n "$OLD_VERSION_FULL" ]; then
       git reset --hard "$OLD_VERSION_FULL" >/dev/null 2>&1 || true
       npm_ci_deps 2>/dev/null || true
@@ -1884,8 +2177,8 @@ fi
 # Minden scripts/install-*-hook.sh idempotens. Új hook-féle védelmet
 # committelve a következő update auto-deploy-olja minden installáción.
 if [ -x "$INSTALL_DIR/scripts/sync-hooks.sh" ]; then
-  echo -e "  Hook-ok szinkronizalasa..."
-  bash "$INSTALL_DIR/scripts/sync-hooks.sh" || echo -e "  FIGYELEM: sync-hooks.sh nem-nulla exit; manualisan ellenorizd."
+  echo -e "$(_u upd.u446)"
+  bash "$INSTALL_DIR/scripts/sync-hooks.sh" || echo -e "$(_u upd.u385)"
 fi
 
 # Unit maintenance (morning-timer repair + channels restart-policy migration)
@@ -1955,7 +2248,7 @@ if [ -d "$SEED_SKILLS_DIR" ]; then
     if [ "$forced" = "1" ]; then SEED_FORCED=$((SEED_FORCED + 1)); else SEED_NEW=$((SEED_NEW + 1)); fi
   done
   if [ "$SEED_NEW" -gt 0 ] || [ "$SEED_SKIP" -gt 0 ] || [ "$SEED_FORCED" -gt 0 ]; then
-    echo -e "  ${GREEN}✓${NC} Seed skills: ${SEED_NEW} új, ${SEED_FORCED} frissítve, ${SEED_SKIP} kihagyva"
+    echo -e "$(_u upd.u386)"
   fi
 fi
 
@@ -1963,7 +2256,7 @@ fi
 SEED_SCHED_DIR="$INSTALL_DIR/seed-scheduled-tasks"
 if [ -d "$SEED_SCHED_DIR" ]; then
   if [ -z "$MAIN_AGENT_ID" ]; then
-    echo -e "  ${ORANGE}⚠${NC} Seed scheduled tasks kihagyva: .env hiányzik vagy MAIN_AGENT_ID nincs beállítva"
+    echo -e "$(_u upd.u387)"
   else
     mkdir -p "$SCHED_TARGET_DIR"
     SCHED_NEW=0
@@ -2023,7 +2316,7 @@ if [ -d "$SEED_SCHED_DIR" ]; then
     done
     register_seeded_schedules
     if [ "$SCHED_NEW" -gt 0 ] || [ "$SCHED_SKIP" -gt 0 ] || [ "$SCHED_FORCED" -gt 0 ]; then
-      echo -e "  ${GREEN}✓${NC} Seed scheduled tasks: ${SCHED_NEW} új, ${SCHED_FORCED} frissítve, ${SCHED_SKIP} kihagyva"
+      echo -e "$(_u upd.u388)"
     fi
     # Init state files for new seeded tasks
     if [ "$SCHED_NEW" -gt 0 ]; then
@@ -2039,7 +2332,7 @@ if [ -d "$SEED_SCHED_DIR" ]; then
     if [ -d "$BB_SEED_TI" ] && [ ! -d "$BB_TARGET_TI" ]; then
       mkdir -p "$BB_TARGET_TI"
       cp "$BB_SEED_TI"/*.json "$BB_TARGET_TI/" 2>/dev/null
-      echo -e "  ${GREEN}✓${NC} Bumblebee threat-intel katalógusok telepítve"
+      echo -e "$(_u upd.u389)"
     fi
   fi
 fi
@@ -2062,9 +2355,9 @@ if [ "$RESEED_FLEET" = "1" ] || [ "$REGEN_CLAUDEMD" = "1" ]; then
     # PERSONARENDERLITERAL1108: the shared literal render, through a temp file: a failed render keeps CLAUDE.md as it was.
     if RENDER_CHAT_ID="$REGEN_CHAT_ID" RENDER_TIMEZONE="$(. "$INSTALL_DIR/scripts/lib/install-tz.sh"; z="$(install_tz "$INSTALL_DIR")"; printf '%s' "${z:-UTC}")" \
       render_persona_file "$(. "$INSTALL_DIR/scripts/lib/persona-template.sh"; persona_template "$INSTALL_DIR" CLAUDE.md.template)" "$CLAUDE_MD"; then
-      echo -e "  ${GREEN}✓${NC} CLAUDE.md újrarenderelve a sablonból (előző verzió mentve: CLAUDE.md.backup-*)"
+      echo -e "$(_u upd.u390)"
     else
-      echo -e "  ${RED}HIBA:${NC} a CLAUDE.md nem renderelhető a sablonból; a régi fájl változatlan maradt."
+      echo -e "$(_u upd.u391)"
     fi
   elif [ -f "$CLAUDE_MD" ]; then
     KNOWN_IDS=" ${MAIN_AGENT_ID} ${BOT_NAME} "
@@ -2084,8 +2377,8 @@ if [ "$RESEED_FLEET" = "1" ] || [ "$REGEN_CLAUDEMD" = "1" ]; then
 $(grep -oE '"to"[[:space:]]*:[[:space:]]*"[a-z][a-z0-9_-]*"' "$CLAUDE_MD" 2>/dev/null | sed -E 's/.*"([a-z][a-z0-9_-]*)".*/\1/')
 INNER_EOF
     if [ -n "$UNKNOWN" ]; then
-      echo -e "  ${ORANGE}⚠${NC} A fő CLAUDE.md olyan inter-agent címzett(ek)re hivatkozik ami NEM létezik ezen az installon:${UNKNOWN}"
-      echo -e "     Ez tipikusan egy régi sablon maradéka. Tisztítsd kézzel, vagy futtasd: ./update.sh --regen-claudemd"
+      echo -e "$(_u upd.u392)"
+      echo -e "$(_u upd.u393)"
     fi
   fi
 fi
@@ -2135,10 +2428,10 @@ if [ -d "$MARKETPLACE_PLUGIN_DIR" ]; then
     if [ -n "$SLACK_AGENT" ] && [ -x "$INSTALL_DIR/scripts/smoke-test-slack-channel.sh" ]; then
       AGENT_ENV="${INSTALL_DIR}/agents/${SLACK_AGENT}/.claude/channels/slack/.env"
       if grep -q 'SLACK_SMOKE_TEST_ALLOWED=true' "$AGENT_ENV" 2>/dev/null; then
-        echo -e "  Slack smoke-test futtatasa ($SLACK_AGENT)..."
+        echo -e "$(_u upd.u447)"
         if ! bash "$INSTALL_DIR/scripts/smoke-test-slack-channel.sh" "$SLACK_AGENT"; then
           if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-            echo -e "${RED}WARNING:${NC} Slack smoke-test FAILED. Check the plugin integration."
+            echo -e "$(_u upd.p021)"
           else
             echo -e "${RED}FIGYELEM:${NC} Slack smoke-test SIKERTELEN. Ellenőrizd a plugin integrációt."
           fi
@@ -2181,17 +2474,17 @@ fi
 # `git reset --hard` would destroy them instead of leaving them safe in the
 # stash.
 if [ "$STASHED_AUTO" = "1" ]; then
-  echo -e "  Auto-stash visszaallitasa..."
+  echo -e "$(_u upd.u448)"
   if pop_auto_stash; then
     if [ "${SKIP_BUILD:-0}" != "1" ]; then
-      echo -e "  Ujraforditas a visszaallitott helyi valtozasokkal..."
+      echo -e "$(_u upd.u394)"
       if ! retry 2 3 npm run build --silent; then
         if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-          echo -e "${RED}WARNING:${NC} Rebuild after stash-restore failed; dist/ may not reflect local changes."
+          echo -e "$(_u upd.p022)"
         else
           echo -e "${RED}FIGYELEM:${NC} Az ujraforditas a stash-visszaallitas utan sikertelen; a dist/ lehet hogy nem tartalmazza a helyi valtozasokat."
         fi
-        echo -e "          Futtasd kezzel: npm run build"
+        echo -e "$(_u upd.u449)"
       elif [ -d "$INSTALL_DIR/dist" ]; then
         echo "$NEW_VERSION_FULL" > "$BUILT_COMMIT_FILE"
       fi
@@ -2376,9 +2669,25 @@ _restart
 _stage unit-drift
 UNIT_DRIFT="$(_unit_drift)"
 if [ -n "$UNIT_DRIFT" ]; then
-  echo "FIGYELEM: enabled, de NEM active unit(ok) a restart utan: ${UNIT_DRIFT}" >&2
-  echo "          A szolgaltatas valaszolhat a portjan, de a unitjan KIVUL fut:" >&2
-  echo "          a Restart= es az OnFailure= ilyenkor NEM vonatkozik ra." >&2
+  # LANGDEHARD1220: this detached script has no _u table; UPD_LANG is exported by update.sh
+  # (setsid and systemd-run --scope pass the environment on). Unset means the old Hungarian text.
+  case "${UPD_LANG:-hu}" in
+    de)
+      echo "ACHTUNG: Aktivierte, aber NICHT aktive Unit(s) nach dem Neustart: ${UNIT_DRIFT}" >&2
+      echo "          Der Dienst antwortet möglicherweise auf seinem Port, läuft aber AUSSERHALB seiner Unit:" >&2
+      echo "          Restart= und OnFailure= gelten dann NICHT für ihn." >&2
+      ;;
+    en)
+      echo "WARNING: enabled, but NOT active unit(s) after the restart: ${UNIT_DRIFT}" >&2
+      echo "          The service may answer on its port, but it runs OUTSIDE its unit:" >&2
+      echo "          Restart= and OnFailure= do NOT apply to it then." >&2
+      ;;
+    *)
+      echo "FIGYELEM: enabled, de NEM active unit(ok) a restart utan: ${UNIT_DRIFT}" >&2
+      echo "          A szolgaltatas valaszolhat a portjan, de a unitjan KIVUL fut:" >&2
+      echo "          a Restart= es az OnFailure= ilyenkor NEM vonatkozik ra." >&2
+      ;;
+  esac
 fi
 _stage health
 if _health; then
@@ -2427,7 +2736,7 @@ if ! mv -f "$FINALIZE_SCRIPT" "$FINALIZE_SCRIPT_PATH"; then
 fi
 FINALIZE_SCRIPT="$FINALIZE_SCRIPT_PATH"
 
-echo -e "  Szolgaltatasok ujrainditasa..."
+echo -e "$(_u upd.u397)"
 # An "in-progress" verdict BEFORE the finalizer takes over. Until
 # now the result file kept the PREVIOUS run's verdict while the finalizer ran,
 # so a finalizer that died before its _write left an old "success" in place
@@ -2551,7 +2860,7 @@ if [ -f "$_env_check_cli" ] && command -v node >/dev/null 2>&1; then
   _ignored_env_keys="$(node "$_env_check_cli" 2>/dev/null || true)"
   for _ik in $_ignored_env_keys; do
     if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-      echo -e "  ${ORANGE:-}⚠${NC:-} The .env line for ${_ik} is IGNORED: it would loosen a security control. Set it on the Settings page instead."
+      echo -e "$(_u upd.p023)"
     else
       echo -e "  ${ORANGE:-}⚠${NC:-} A .env ${_ik} sora NEM hat: egy biztonsági kapcsolót lazítana. A Beállítások oldalon állítható."
     fi
@@ -2560,7 +2869,7 @@ fi
 
 echo ""
 if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
-  echo -e "${GREEN}✓ Update applied (${OLD_VERSION} -> ${NEW_VERSION}); restarting and health-checking...${NC}"
+  echo -e "$(_u upd.p024)"
 else
   echo -e "${GREEN}✓ Frissites alkalmazva (${OLD_VERSION} -> ${NEW_VERSION}); ujrainditas es health-check folyamatban...${NC}"
 fi
