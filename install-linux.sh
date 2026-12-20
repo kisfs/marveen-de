@@ -96,7 +96,7 @@ admin_prereq_cmd() { # $1 = the user Marveen will run as
 # step; a failure is a warning with the manual command, never the end of the install. The manual command fetches the
 # official copy into a root-owned temp dir (never the checkout, which the user and its agents can write).
 sshd_lock_cmd() { # $1 = the installer user
-  echo "sudo bash -c 'd=\$(mktemp -d) && curl -fsSL ${MARVEEN_OFFICIAL_RAW}/${MARVEEN_REF:-main}/scripts/sshd-streamlocal-lock.sh -o \"\$d/sshd-streamlocal-lock.sh\" && bash \"\$d/sshd-streamlocal-lock.sh\" --user ${1}'"
+  echo "sudo bash -c 'd=\$(mktemp -d) && curl -fsSL ${MARVEEN_OFFICIAL_RAW}/${MARVEEN_REF:-$MARVEEN_DEFAULT_REF}/scripts/sshd-streamlocal-lock.sh -o \"\$d/sshd-streamlocal-lock.sh\" && bash \"\$d/sshd-streamlocal-lock.sh\" --user ${1}'"
 }
 sshd_lock_run() { # $1 = the script, $2 = the user, $3 = "sudo" or empty
   local out rc=0
@@ -854,29 +854,29 @@ if [ "$INSTALL_NONADMIN" != 1 ] && command -v free &>/dev/null; then
   TOTAL_AVAIL=$((TOTAL_RAM_MB + TOTAL_SWAP_MB))
   if [ "$TOTAL_AVAIL" -lt 2048 ]; then
     warn "$(_t linux.low_ram_prefix) ${TOTAL_RAM_MB} MB RAM + ${TOTAL_SWAP_MB} MB swap = ${TOTAL_AVAIL} MB"
-    echo -e "  ${ORANGE}Az npm build legalabb 2 GB memoriat igenyel.${NC}"
+    echo -e "$(_t inst.u012)"
     if [ "$TOTAL_SWAP_MB" -lt 1024 ]; then
       ni_answer CREATE_SWAP yn MARVEEN_SWAP i ||
       read -rp "$(_t prompt_swap)" CREATE_SWAP
       CREATE_SWAP=${CREATE_SWAP:-i}
-      if [[ "$CREATE_SWAP" == [iIyY] ]]; then # ISSUE3219Y: the English prompt asks (y/n)
-        echo -e "  Swap letrehozasa (sudo szukseges)..."
+      if [[ "$CREATE_SWAP" == [iIyYjJ] ]]; then # ISSUE3219Y: the English prompt asks (y/n)
+        echo -e "$(_t inst.u013)"
         sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
         if swapon --show | grep -q '/swapfile'; then
-          ok "2 GB swap aktivalva"
+          ok "$(_t inst.u014)"
           if ! grep -q '/swapfile' /etc/fstab; then
             echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
-            ok "Swap hozzaadva az /etc/fstab-hoz (ujrainditas utan is megmarad)"
+            ok "$(_t inst.u015)"
           fi
         else
-          warn "Swap letrehozas sikertelen. A build elbukthat."
+          warn "$(_t inst.u016)"
         fi
       else
-        warn "Swap kihagyva. Ha a build elbukik, futtasd: sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile"
+        warn "$(_t inst.u017)"
       fi
     fi
   else
-    ok "Memoria: ${TOTAL_RAM_MB} MB RAM + ${TOTAL_SWAP_MB} MB swap"
+    ok "$(_t inst.u398)"
   fi
 fi
 

@@ -95,6 +95,10 @@ _u() {
     de:upd.p023) echo "  ${ORANGE:-}⚠${NC:-} Die .env-Zeile für ${_ik} wird IGNORIERT: Sie würde eine Sicherheitskontrolle lockern. Setze sie stattdessen auf der Einstellungsseite." ;;
     en:upd.p024) echo "${GREEN}✓ Update applied (${OLD_VERSION} -> ${NEW_VERSION}); restarting and health-checking...${NC}" ;;
     de:upd.p024) echo "${GREEN}✓ Update angewendet (${OLD_VERSION} -> ${NEW_VERSION}); Neustart und Health-Check laufen...${NC}" ;;
+    en:upd.p025) echo "  ${ORANGE:-}⚠${NC:-} Security: sshd still lets the user ${_sl_user} open a unix-socket forward. Run once as an administrator:" ;;
+    de:upd.p025) echo "  ${ORANGE:-}⚠${NC:-} Sicherheit: sshd erlaubt dem Benutzer ${_sl_user} noch, eine Unix-Socket-Weiterleitung zu öffnen. Ein Administrator sollte einmal Folgendes ausführen:" ;;
+    en:upd.p026) echo "  ${DIM:-}The sshd unix-socket setting for ${_sl_user} cannot be checked without root. If a Bridge is paired with this machine, run once as an administrator:${NC:-}" ;;
+    de:upd.p026) echo "  ${DIM:-}Die Unix-Socket-Einstellung von sshd für ${_sl_user} lässt sich ohne Root-Rechte nicht prüfen. Wenn mit diesem Rechner eine Bridge gekoppelt ist, sollte ein Administrator einmal Folgendes ausführen:${NC:-}" ;;
     en:upd.u325) echo "ERROR: cannot write to the log file: $UPDATE_LOG" ;;
     hu:upd.u325) echo "HIBA: nem lehet irni a naplofajlba: $UPDATE_LOG" ;;
     de:upd.u325) echo "FEHLER: In die Logdatei kann nicht geschrieben werden: $UPDATE_LOG" ;;
@@ -2877,18 +2881,18 @@ if [ -f "$_sl_cli" ] && command -v node >/dev/null 2>&1; then
   _sl_state="$(node "$_sl_cli" 2>/dev/null || true)"
   _sl_user="$(id -un)"
   _sl_ref="$(git -C "$INSTALL_DIR" rev-parse HEAD 2>/dev/null || echo main)"
-  _sl_cmd="sudo bash -c 'd=\$(mktemp -d) && curl -fsSL https://raw.githubusercontent.com/Szotasz/marveen/${_sl_ref}/scripts/sshd-streamlocal-lock.sh -o \"\$d/sshd-streamlocal-lock.sh\" && bash \"\$d/sshd-streamlocal-lock.sh\" --user ${_sl_user}'"
+  _sl_cmd="sudo bash -c 'd=\$(mktemp -d) && curl -fsSL https://raw.githubusercontent.com/kisfs/marveen-de/${_sl_ref}/scripts/sshd-streamlocal-lock.sh -o \"\$d/sshd-streamlocal-lock.sh\" && bash \"\$d/sshd-streamlocal-lock.sh\" --user ${_sl_user}'"
   case "$_sl_state" in
     open)
-      if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
-        echo -e "  ${ORANGE:-}⚠${NC:-} Security: sshd still lets the user ${_sl_user} open a unix-socket forward. Run once as an administrator:"
+      if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
+        echo -e "$(_u upd.p025)"
       else
         echo -e "  ${ORANGE:-}⚠${NC:-} Biztonság: az sshd még engedi, hogy ${_sl_user} unix-socket továbbítást nyisson. Egy rendszergazda futtassa egyszer:"
       fi
       echo "    $_sl_cmd" ;;
     unknown)
-      if [[ "${MARVEEN_LANG:-hu}" == "en" ]]; then
-        echo -e "  ${DIM:-}The sshd unix-socket setting for ${_sl_user} cannot be checked without root. If a Bridge is paired with this machine, run once as an administrator:${NC:-}"
+      if [[ "${MARVEEN_LANG:-hu}" != "hu" ]]; then
+        echo -e "$(_u upd.p026)"
       else
         echo -e "  ${DIM:-}Az sshd unix-socket beállítása (${_sl_user}) rendszergazdai jog nélkül nem ellenőrizhető. Ha ehhez a géphez Bridge van párosítva, egy rendszergazda futtassa egyszer:${NC:-}"
       fi

@@ -455,6 +455,7 @@ _t() {
     de:linux.nonadmin_linger) echo "die Dienste dieses Benutzers weiterlaufen lassen (loginctl linger): aus; ohne das stoppt das Dashboard nach der Installation" ;;
     en:linux.nonadmin_swap) echo "a 2 GB swap file (the npm build needs 2 GB of memory; the administrator command creates it), now:" ;;
     hu:linux.nonadmin_swap) echo "2 GB swap fájl (az npm build legalább 2 GB memóriát kér; a rendszergazdai parancs létrehozza), most:" ;;
+    de:linux.nonadmin_swap) echo "eine 2-GB-Swap-Datei (der npm-Build braucht 2 GB Arbeitsspeicher; der Administrator-Befehl legt sie an), jetzt:" ;;
     en:linux.adminprereq_user_needs_flag) echo "--user goes only with --admin-prereq." ;;
     hu:linux.adminprereq_user_needs_flag) echo "A --user csak az --admin-prereq mellett használható." ;;
     de:linux.adminprereq_user_needs_flag) echo "--user geht nur zusammen mit --admin-prereq." ;;
@@ -476,14 +477,19 @@ _t() {
     # BRIDGESSHDSTREAMLOCAL1207: the sshd drop-in for the installer user.
     en:linux.sshd_lock_ok) echo "SSH: no unix-socket forwarding through sshd for" ;;
     hu:linux.sshd_lock_ok) echo "SSH: nincs unix-socket továbbítás az sshd-n át ennek a felhasználónak:" ;;
+    de:linux.sshd_lock_ok) echo "SSH: keine Unix-Socket-Weiterleitung über sshd für" ;;
     en:linux.sshd_lock_none) echo "SSH: no SSH server on this machine, nothing to tighten" ;;
     hu:linux.sshd_lock_none) echo "SSH: ezen a gépen nincs SSH-szerver, nincs mit szigorítani" ;;
+    de:linux.sshd_lock_none) echo "SSH: auf diesem Rechner läuft kein SSH-Server, es gibt nichts zu verschärfen" ;;
     en:linux.sshd_lock_fail) echo "SSH: the sshd setting could not be tightened (the install goes on) for" ;;
     hu:linux.sshd_lock_fail) echo "SSH: az sshd-beállítás szigorítása nem sikerült (a telepítés folytatódik) ennél a felhasználónál:" ;;
+    de:linux.sshd_lock_fail) echo "SSH: die sshd-Einstellung ließ sich nicht verschärfen (die Installation läuft weiter) für" ;;
     en:linux.sshd_lock_manual) echo "Once the reason above is fixed, run as an administrator:" ;;
     hu:linux.sshd_lock_manual) echo "A fenti ok javítása után egy rendszergazda futtassa:" ;;
+    de:linux.sshd_lock_manual) echo "Sobald die Ursache oben behoben ist, als Administrator ausführen:" ;;
     en:linux.sshd_lock_nonadmin) echo "SSH: tightening the sshd setting needs root; an administrator should run:" ;;
     hu:linux.sshd_lock_nonadmin) echo "SSH: az sshd-beállítás szigorításához rendszergazda kell; ő futtassa:" ;;
+    de:linux.sshd_lock_nonadmin) echo "SSH: Um die sshd-Einstellung zu verschärfen, braucht es Root-Rechte; ein Administrator sollte Folgendes ausführen:" ;;
     en:linux.nonadmin_skips) echo "Without sudo, the semantic memory (ollama) and the bumblebee supply-chain scan are left out; they need root and are not part of --admin-prereq yet." ;;
     hu:linux.nonadmin_skips) echo "Sudo nélkül a szemantikus memória (ollama) és a bumblebee ellátási-lánc vizsgálat kimarad; ezek root jogot kérnek, és az --admin-prereq még nem tartalmazza őket." ;;
     de:linux.nonadmin_skips) echo "Ohne sudo entfallen das semantische Gedächtnis (ollama) und der Bumblebee-Lieferkettenscan; sie brauchen root und sind noch nicht Teil von --admin-prereq." ;;
@@ -535,12 +541,16 @@ _t() {
     de:linux.node_fix_lead) echo "Lösung: Führe das hier aus (braucht Internetzugang zu deb.nodesource.com) und starte dann den Installer erneut:" ;;
     en:linux.node_fix_apt) echo "Fix: install Node.js 20 or newer (on Debian 13, the distribution's own nodejs and npm packages; elsewhere NodeSource's signed apt repository, following its manual installation steps), then start the installer again." ;;
     hu:linux.node_fix_apt) echo "Javítás: telepíts Node.js 20-at vagy újabbat (Debian 13-on a disztribúció saját nodejs és npm csomagját, máshol a NodeSource aláírt apt-tárolóját, a kézi telepítési lépései szerint), majd indítsd újra a telepítőt." ;;
+    de:linux.node_fix_apt) echo "Lösung: Installiere Node.js 20 oder neuer (unter Debian 13 die eigenen nodejs- und npm-Pakete der Distribution, sonst das signierte apt-Repository von NodeSource nach dessen Anleitung zur manuellen Installation) und starte dann den Installer erneut." ;;
     en:linux.nodesource_arch) echo "The NodeSource repository serves Node.js 22 only for amd64 and arm64, and this distribution's own nodejs is too old (v20 or newer is needed). This machine's architecture:" ;;
     hu:linux.nodesource_arch) echo "A NodeSource tárolója csak amd64-re és arm64-re ad Node.js 22-t, a disztribúció saját nodejs csomagja pedig túl régi (legalább v20 kell). A gép architektúrája:" ;;
+    de:linux.nodesource_arch) echo "Das NodeSource-Repository liefert Node.js 22 nur für amd64 und arm64, und das eigene nodejs-Paket dieser Distribution ist zu alt (v20 oder neuer wird gebraucht). Die Architektur dieses Rechners:" ;;
     en:linux.nodesource_key) echo "The downloaded NodeSource signing key is not the one this installer knows (or the file holds no key, or more than one), so it was not trusted and nothing was added. A newer version of the installer is needed. The key file's fingerprint:" ;;
     hu:linux.nodesource_key) echo "A letöltött NodeSource aláíró kulcs nem az, amelyet ez a telepítő ismer (vagy a fájlban nincs kulcs, vagy több is van), ezért nem fogadtam el, és semmit nem adtam hozzá. Ilyenkor a telepítő újabb verziója kell. A kulcsfájl ujjlenyomata:" ;;
+    de:linux.nodesource_key) echo "Der heruntergeladene NodeSource-Signaturschlüssel ist nicht der, den dieser Installer kennt (oder die Datei enthält keinen oder mehr als einen Schlüssel). Er wurde deshalb nicht als vertrauenswürdig übernommen, und es wurde nichts hinzugefügt. Dafür braucht es eine neuere Version des Installers. Der Fingerabdruck der Schlüsseldatei:" ;;
     en:linux.nodesource_step) echo "Adding the NodeSource apt repository failed at this step:" ;;
     hu:linux.nodesource_step) echo "A NodeSource apt-tároló hozzáadása ennél a lépésnél elakadt:" ;;
+    de:linux.nodesource_step) echo "Das Hinzufügen des NodeSource-apt-Repositorys ist bei diesem Schritt fehlgeschlagen:" ;;
     en:linux.node_fix_rpm) echo "Fix: install Node.js 20 or newer (from your distribution's nodejs module stream or the nodejs.org packages), then start the installer again." ;;
     hu:linux.node_fix_rpm) echo "Javítás: telepíts Node.js 20-at vagy újabbat (a disztribúció nodejs modul-folyamából vagy a nodejs.org csomagjaiból), majd indítsd újra a telepítőt." ;;
     de:linux.node_fix_rpm) echo "Lösung: Installiere Node.js 20 oder neuer (aus dem nodejs-Modulstream deiner Distribution oder den Paketen von nodejs.org) und starte dann den Installer erneut." ;;
