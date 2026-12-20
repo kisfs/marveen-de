@@ -207,7 +207,7 @@ const T = {
     title: 'Berechtigungsänderung',
     publicWarning: 'ACHTUNG: ÖFFENTLICH geteilt. Jeder mit dem Link (anyone) oder eine ganze Domain (domain) bekommt Zugriff auf die Datei.',
     requester: (a: string) => `Anfragender Agent: ${a}`,
-    verified: 'Die Zusammenfassung der Sperre (dieser Aufruf, durch den Anker gebunden):',
+    verified: 'Die Zusammenfassung des Gates (dieser Aufruf, durch den Anker gebunden):',
     agentText: 'Die Begründung des Agenten (nicht geprüft):',
     more: (n: number) => `(+${n} Zeichen: der vollständige Text steht im Dashboard)`,
     once: `Der Agent kann die Freigabe einmal nutzen, innerhalb von ${GATE_WINDOW_MIN} Minuten, nachdem du sie erteilt hast: Er sendet denselben Aufruf noch einmal.`,
