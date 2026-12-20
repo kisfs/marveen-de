@@ -407,4 +407,4 @@ describe('staleness guard: an English body change needs its German twin', () => 
   })
 })
 
-const EN_SOURCE_HASH = '064ce5759fb85bd6'
+const EN_SOURCE_HASH = '516cdc72be2f3b6c'
