@@ -453,6 +453,21 @@ _t() {
     en:linux.nonadmin_linger) echo "keeping this user's services running (loginctl linger): off; without it the dashboard stops after the install" ;;
     hu:linux.nonadmin_linger) echo "a felhasználó szolgáltatásainak futva tartása (loginctl linger): nincs bekapcsolva; nélküle a dashboard a telepítés után leáll" ;;
     de:linux.nonadmin_linger) echo "die Dienste dieses Benutzers weiterlaufen lassen (loginctl linger): aus; ohne das stoppt das Dashboard nach der Installation" ;;
+    # LANGDESYNC1220: the --help text, German only (hu and en keep the inline English of install-linux.sh).
+    de:linux.help) echo "Aufruf: $0 [--port <N>] [--admin-prereq [--user <name>]] [--non-interactive]
+  --port <N>       Port des Dashboards (Standard: 3420). Auch über die Umgebungsvariable WEB_PORT einstellbar.
+  --admin-prereq   Von einem Administrator als root (sudo) auszuführen: installiert NUR die Voraussetzungen des
+                   Rechners (Pakete; Node.js >= 20, bei apt das der Distribution, wenn es >= 20 ist, sonst das
+                   NodeSource-Repository mit festgelegtem Schlüssel, ohne NodeSource-Skript; eine 2-GB-Swap-Datei
+                   auf einem Rechner mit wenig Speicher; die Kanal-Sperre in managed-settings), damit danach ein
+                   Benutzer ohne sudo diesen Installer ausführen kann. Kein Klonen, kein Dashboard, keine Dienste.
+                   Kann gefahrlos erneut ausgeführt werden.
+  --user <name>    Mit --admin-prereq: der Benutzer, unter dem Marveen läuft. Seine Benutzerdienste dürfen
+                   weiterlaufen (loginctl linger), was nur root einstellen kann. Mit einem SSH-Server außerdem
+                   ein sshd-Drop-in, das für diesen Benutzer die entfernte Unix-Socket-Weiterleitung abschaltet
+                   (sshd wird neu geladen).
+  --non-interactive  Keine Fragen: jede Antwort aus einer MARVEEN_*-Umgebungsvariable oder einem dokumentierten
+                   Standardwert, Geheimnisse nur aus Dateien. Siehe docs/install-non-interactive.md." ;;
     en:linux.nonadmin_swap) echo "a 2 GB swap file (the npm build needs 2 GB of memory; the administrator command creates it), now:" ;;
     hu:linux.nonadmin_swap) echo "2 GB swap fájl (az npm build legalább 2 GB memóriát kér; a rendszergazdai parancs létrehozza), most:" ;;
     de:linux.nonadmin_swap) echo "eine 2-GB-Swap-Datei (der npm-Build braucht 2 GB Arbeitsspeicher; der Administrator-Befehl legt sie an), jetzt:" ;;

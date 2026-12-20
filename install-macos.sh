@@ -24,6 +24,12 @@ while [[ $# -gt 0 ]]; do
       fi
       WEB_PORT="$2"; shift 2 ;;
     --help|-h)
+      # LANGDESYNC1220: install-lang.sh is not sourced yet here, so the German lines stand inline.
+      if [ "${MARVEEN_LANG:-de}" = de ]; then
+        echo "Aufruf: $0 [--port <N>]"
+        echo "  --port <N>   Port des Dashboards (Standard: 3420). Auch über die Umgebungsvariable WEB_PORT einstellbar."
+        exit 0
+      fi
       echo "Usage: $0 [--port <N>]"
       echo "  --port <N>   Dashboard port (default: 3420). Also settable via WEB_PORT env var."
       exit 0 ;;

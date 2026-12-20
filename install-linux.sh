@@ -378,6 +378,7 @@ while [[ $# -gt 0 ]]; do
       fi
       ADMIN_USER="$2"; shift 2 ;;
     --help|-h)
+      if [ "${MARVEEN_LANG:-de}" = de ]; then _t linux.help; exit 0; fi  # LANGDESYNC1220
       echo "Usage: $0 [--port <N>] [--admin-prereq [--user <name>]] [--non-interactive]"
       echo "  --port <N>       Dashboard port (default: 3420). Also settable via WEB_PORT env var."
       echo "  --admin-prereq   Run as root (sudo) by an administrator: installs ONLY the machine-level"
