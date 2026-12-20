@@ -1877,6 +1877,9 @@ _t() {
     en:inst.u443) echo "  ${GREEN}✓${NC} Org-level channel gate: channelsEnabled=true in managed-settings" ;;
     hu:inst.u443) echo "  ${GREEN}✓${NC} Org-szintu channel-kapu: channelsEnabled=true a managed-settings-ben" ;;
     de:inst.u443) echo "  ${GREEN}✓${NC} Kanal-Freischaltung auf Organisationsebene: channelsEnabled=true in managed-settings" ;;
+    en:inst.u444) echo "git clone failed: $1 (branch ${MARVEEN_REF})" ;;
+    hu:inst.u444) echo "git clone sikertelen: $1 (${MARVEEN_REF} branch)" ;;
+    de:inst.u444) echo "git clone fehlgeschlagen: $1 (Branch ${MARVEEN_REF})" ;;
     *) if [ "$lang" != hu ] && [ "$lang" != en ]; then MARVEEN_LANG=en _t "$key" "$@"; else echo "$key"; fi ;;
   esac
 }

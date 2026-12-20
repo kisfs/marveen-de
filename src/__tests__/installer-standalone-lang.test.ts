@@ -33,6 +33,10 @@ const ROOT = process.cwd()
 const SCRIPT = readFileSync(join(ROOT, 'install-linux.sh'), 'utf8')
 const LANG = readFileSync(join(ROOT, 'install-lang.sh'), 'utf8')
 const END = '# end of the install-lang loader (MARVEENLANG1763)\n'
+// KISFSREPO1220: the German edition installs from kisfs/marveen-de, and its default branch is a parameter
+// (MARVEEN_DEFAULT_REF), not main. Read from the script, so the tests follow when the release branch is chosen.
+const REPO = /^MARVEEN_OFFICIAL_RAW="https:\/\/raw\.githubusercontent\.com\/([^"]+)"$/m.exec(SCRIPT)?.[1] ?? ''
+const DEFAULT_REF = /^MARVEEN_DEFAULT_REF="([^"]+)"$/m.exec(SCRIPT)?.[1] ?? ''
 
 // The real script up to the end of the loader, then stop: what a user runs, minus
 // every install step.
@@ -60,7 +64,7 @@ let mode: 'ok' | '404' | 'garbage' = 'ok'
 beforeAll(async () => {
   server = createServer((req, res) => {
     hits.push(req.url || '')
-    const m = /^\/([^/]+)\/(install-lang\.sh|install-linux\.sh)$/.exec(req.url || '')
+    const m = /^\/(.+)\/(install-lang\.sh|install-linux\.sh)$/.exec(req.url || '')
     if (!m || mode === '404') { res.statusCode = 404; res.end('404: Not Found'); return }
     if (m[2] === 'install-linux.sh') { res.end(PREFIX); return }
     res.end(mode === 'garbage' ? '<html>not a script</html>\n' : LANG)
@@ -83,7 +87,7 @@ const shells = (() => {
 async function readmeRun(shell: string, env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'marveen-standalone-'))
   const tmp = mkdtempSync(join(tmpdir(), 'marveen-tmpdir-'))
-  const ref = env.MARVEEN_REF || 'main'
+  const ref = env.MARVEEN_REF || DEFAULT_REF
   // The README's command, pointed at the local server instead of raw.githubusercontent.com.
   const cmd = `curl -fsSL ${base}/${ref}/install-linux.sh -o install.sh && ${shell} install.sh`
   const r = await run(shell, ['-c', cmd], {
@@ -103,7 +107,7 @@ describe.each(shells)('install-linux.sh run on its own (%s)', (shell) => {
     expect(r.stderr).not.toMatch(/install-lang\.sh: No such file/)
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('LANG_OK:[1/7] Voraussetzungen werden geprüft...')
-    expect(hits).toEqual(['/main/install-linux.sh', '/main/install-lang.sh'])
+    expect(hits).toEqual([`/${DEFAULT_REF}/install-linux.sh`, `/${DEFAULT_REF}/install-lang.sh`])
     expect(r.leftovers).toEqual([])
   })
 
@@ -115,14 +119,14 @@ describe.each(shells)('install-linux.sh run on its own (%s)', (shell) => {
     expect(hits).toEqual(['/feature-x/install-linux.sh', '/feature-x/install-lang.sh'])
   })
 
-  it('the Windows/WSL wrapper shape (install-windows.ps1:107): downloaded into a tmp dir as marveen-install.sh and run from there', async () => {
+  it('the Windows/WSL wrapper shape (install-windows.ps1:109): downloaded into a tmp dir as marveen-install.sh and run from there', async () => {
     mode = 'ok'; hits.length = 0
     // stand-in for /tmp (never the real one), and a different cwd, as `wsl -- bash -c` has
     const fakeTmp = mkdtempSync(join(tmpdir(), 'marveen-fake-slash-tmp-'))
     const cwd = mkdtempSync(join(tmpdir(), 'marveen-wsl-cwd-'))
     const lang = mkdtempSync(join(tmpdir(), 'marveen-tmpdir-'))
     const target = join(fakeTmp, 'marveen-install.sh')
-    const cmd = `curl -fsSL ${base}/main/install-linux.sh -o ${target} && ${shell} ${target}`
+    const cmd = `curl -fsSL ${base}/${DEFAULT_REF}/install-linux.sh -o ${target} && MARVEEN_REF=${DEFAULT_REF} ${shell} ${target}`
     const r = await run(shell, ['-c', cmd], {
       cwd,
       env: { PATH: process.env.PATH || '', HOME: cwd, TMPDIR: lang, TERM: 'xterm-256color', MARVEEN_RAW_BASE: base },
@@ -133,7 +137,7 @@ describe.each(shells)('install-linux.sh run on its own (%s)', (shell) => {
     expect(r.stderr).not.toMatch(/install-lang\.sh: No such file/)
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('LANG_OK:[1/7] Voraussetzungen werden geprüft...')
-    expect(hits).toEqual(['/main/install-linux.sh', '/main/install-lang.sh'])
+    expect(hits).toEqual([`/${DEFAULT_REF}/install-linux.sh`, `/${DEFAULT_REF}/install-lang.sh`])
     // nothing but the downloaded script next to it, and no temp copy left
     expect(inFakeTmp).toEqual(['marveen-install.sh'])
     expect(left).toEqual([])
@@ -172,7 +176,7 @@ describe.each(shells)('install-linux.sh run on its own (%s)', (shell) => {
     expect(r.stdout).not.toContain('LANG_OK')
     expect(r.stderr).toContain('Hiba: a telepito nyelvi fajlja (install-lang.sh) nem toltheto le')
     expect(r.stderr).toContain("Error: the installer's language file (install-lang.sh) could not be downloaded")
-    expect(r.stderr).toContain('git clone --branch main https://github.com/Szotasz/marveen.git')
+    expect(r.stderr).toContain(`git clone --branch ${DEFAULT_REF} https://github.com/${REPO}.git`)
     expect(left).toEqual([])
   })
 
@@ -203,8 +207,18 @@ describe('pins', () => {
     expect(SCRIPT.split('# shellcheck source=install-lang.sh').length - 1).toBe(1)
   })
   it('the self-reclone uses the same ref as the language file', () => {
-    expect(SCRIPT).toContain('MARVEEN_REF="${MARVEEN_REF:-main}"')
-    expect(SCRIPT).toContain('git clone --depth 1 --branch "$MARVEEN_REF" https://github.com/Szotasz/marveen.git "$TARGET_DIR"')
+    expect(SCRIPT).toContain('MARVEEN_REF="${MARVEEN_REF:-$MARVEEN_DEFAULT_REF}"')
+    expect(SCRIPT).toContain('git clone --depth 1 --branch "$MARVEEN_REF" "https://github.com/${MARVEEN_REPO}.git" "$TARGET_DIR"')
+  })
+  it('the German edition repo and default branch are set once, and the Windows wrapper and the README use the same', () => {
+    expect(REPO).toBe('kisfs/marveen-de')
+    expect(DEFAULT_REF).toMatch(/^[A-Za-z0-9._/-]+$/)
+    expect(SCRIPT).toContain('MARVEEN_REPO="${MARVEEN_OFFICIAL_RAW#https://raw.githubusercontent.com/}"')
+    const ps1 = readFileSync(join(ROOT, 'install-windows.ps1'), 'utf8')
+    expect(ps1).toContain(`https://raw.githubusercontent.com/${REPO}/${DEFAULT_REF}/install-linux.sh -o /tmp/marveen-install.sh && MARVEEN_REF=${DEFAULT_REF} bash`)
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
+    expect(readme).toContain(`curl -fsSL https://raw.githubusercontent.com/${REPO}/${DEFAULT_REF}/install-linux.sh -o install.sh && bash install.sh`)
+    expect(readme).not.toMatch(/raw\.githubusercontent\.com\/Szotasz\/marveen\//)
   })
   it('install-lang.sh defines _t at a line start (the marker the loader checks)', () => {
     expect(LANG).toMatch(/^_t\(\) \{/m)

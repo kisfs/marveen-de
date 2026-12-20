@@ -11,7 +11,7 @@ behaves exactly as before: the same questions, the same output, the same files.
 
 ```bash
 cd ~
-git clone --branch main https://github.com/Szotasz/marveen.git
+git clone --branch feat/lang-de-full https://github.com/kisfs/marveen-de.git marveen
 cd marveen
 
 # 1. Claude auth: the token from `claude setup-token` (run on a machine with a browser)

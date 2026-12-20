@@ -78,11 +78,16 @@ INSTALL_STEP="init"
 #   - MARVEEN_RAW_BASE is refused, MARVEEN_REF must be a plain ref name.
 # The safe way to run it is printed by admin_prereq_cmd: download from the fixed URL into a fresh
 # root-owned temp dir and run from there.
-MARVEEN_OFFICIAL_RAW="https://raw.githubusercontent.com/Szotasz/marveen"
+# KISFSREPO1220: the German edition installs from its own repository. Plain assignments, not
+# environment defaults: the --admin-prereq path above trusts only this official source. The branch is
+# the parameter: MARVEEN_REF wins, otherwise MARVEEN_DEFAULT_REF (one line to change for a release).
+MARVEEN_OFFICIAL_RAW="https://raw.githubusercontent.com/kisfs/marveen-de"
+MARVEEN_REPO="${MARVEEN_OFFICIAL_RAW#https://raw.githubusercontent.com/}"
+MARVEEN_DEFAULT_REF="feat/lang-de-full"
 admin_prereq_cmd() { # $1 = the user Marveen will run as
   # MARVEEN_REF goes along: the fetched script then takes install-lang.sh and the gate from the SAME ref
   # (measured live: without it the script came from the branch and its texts from main, raw keys).
-  echo "sudo bash -c 'd=\$(mktemp -d) && curl -fsSL ${MARVEEN_OFFICIAL_RAW}/${MARVEEN_REF:-main}/install-linux.sh -o \"\$d/install-linux.sh\" && MARVEEN_REF=${MARVEEN_REF:-main} bash \"\$d/install-linux.sh\" --admin-prereq --user ${1}'"
+  echo "sudo bash -c 'd=\$(mktemp -d) && curl -fsSL ${MARVEEN_OFFICIAL_RAW}/${MARVEEN_REF:-$MARVEEN_DEFAULT_REF}/install-linux.sh -o \"\$d/install-linux.sh\" && MARVEEN_REF=${MARVEEN_REF:-$MARVEEN_DEFAULT_REF} bash \"\$d/install-linux.sh\" --admin-prereq --user ${1}'"
 }
 root_only_path() { # $1 = file; 0 = root-owned, not g/o-writable, and every parent dir likewise (or sticky)
   local p="$1" m
@@ -110,7 +115,7 @@ if [ "$__ADMIN_MODE" = 1 ] && [ "$(id -u)" -eq 0 ]; then
     [ "${MARVEEN_LANG:-de}" = de ] && echo "Fehler: --admin-prereq akzeptiert kein MARVEEN_RAW_BASE (es läuft als root; nur aus der offiziellen Quelle)." >&2
     exit 1
   fi
-  case "${MARVEEN_REF:-main}" in
+  case "${MARVEEN_REF:-$MARVEEN_DEFAULT_REF}" in
     *[!A-Za-z0-9._/-]*|-*|*..*) echo "Hiba / Error: --admin-prereq: invalid MARVEEN_REF." >&2; [ "${MARVEEN_LANG:-de}" = de ] && echo "Fehler: --admin-prereq: ungültiges MARVEEN_REF." >&2; exit 1 ;;
   esac
   __who="${SUDO_USER:-<user>}"
@@ -137,11 +142,11 @@ fi
 # Missing -> fetched from the same ref the repo is cloned from below (MARVEEN_REF,
 # default main), checked (non-empty, defines _t), sourced from a mktemp file.
 # Unreachable -> a plain bilingual stop with the manual way, before any install step.
-MARVEEN_REF="${MARVEEN_REF:-main}"
+MARVEEN_REF="${MARVEEN_REF:-$MARVEEN_DEFAULT_REF}"
 if [ -f "$(dirname "$0")/install-lang.sh" ]; then
   source "$(dirname "$0")/install-lang.sh"
 else
-  _lang_url="${MARVEEN_RAW_BASE:-https://raw.githubusercontent.com/Szotasz/marveen}/${MARVEEN_REF}/install-lang.sh"
+  _lang_url="${MARVEEN_RAW_BASE:-$MARVEEN_OFFICIAL_RAW}/${MARVEEN_REF}/install-lang.sh"
   _lang_tmp="$(mktemp "${TMPDIR:-/tmp}/marveen-install-lang.XXXXXX")"
   _lang_ok=0
   if command -v curl >/dev/null 2>&1; then
@@ -157,7 +162,7 @@ else
     echo "Hiba: a telepito nyelvi fajlja (install-lang.sh) nem toltheto le: $_lang_url" >&2
     echo "Error: the installer's language file (install-lang.sh) could not be downloaded: $_lang_url" >&2
     [ "${MARVEEN_LANG:-de}" = de ] && echo "Fehler: Die Sprachdatei des Installers (install-lang.sh) ließ sich nicht herunterladen: $_lang_url" >&2
-    echo "  Kezzel / manually: git clone --branch ${MARVEEN_REF} https://github.com/Szotasz/marveen.git ~/marveen && bash ~/marveen/install-linux.sh" >&2
+    echo "  Kezzel / manually: git clone --branch ${MARVEEN_REF} https://github.com/${MARVEEN_REPO}.git ~/marveen && bash ~/marveen/install-linux.sh" >&2
     exit 1
   fi
   unset _lang_url _lang_tmp _lang_ok
@@ -189,7 +194,7 @@ offer_claude_fallback() {
   fi
   echo ""
   echo -e "$(_t inst.u001)"
-  local prompt="Marveen installer failed at step \"${step}\". Error: ${err_msg}. Script: install-linux.sh${line_info}. Repo: https://github.com/Szotasz/marveen. OS: $(lsb_release -ds 2>/dev/null || cat /etc/os-release 2>/dev/null | head -1 || echo Linux). Node: $(node -v 2>/dev/null || echo missing). Dir: ${INSTALL_DIR}. Your task: diagnose this Marveen installer failure. The install scripts are install.sh (macOS) and install-linux.sh. Read the relevant section, check for missing dependencies or permission issues, and suggest concrete shell commands to fix."
+  local prompt="Marveen installer failed at step \"${step}\". Error: ${err_msg}. Script: install-linux.sh${line_info}. Repo: https://github.com/${MARVEEN_REPO}. OS: $(lsb_release -ds 2>/dev/null || cat /etc/os-release 2>/dev/null | head -1 || echo Linux). Node: $(node -v 2>/dev/null || echo missing). Dir: ${INSTALL_DIR}. Your task: diagnose this Marveen installer failure. The install scripts are install.sh (macOS) and install-linux.sh. Read the relevant section, check for missing dependencies or permission issues, and suggest concrete shell commands to fix."
   if [ -t 0 ]; then
     ni_answer OPEN_CLAUDE fixed "" n ||
     read -rp "$(_t prompt_open_claude)" OPEN_CLAUDE
@@ -467,7 +472,7 @@ case "$INSTALL_DIR" in
     echo -e "$(_t inst.u009)"
     echo -e "$(_t inst.u010)"
     echo "    cd ~"
-    echo "    git clone --branch main https://github.com/Szotasz/marveen.git"
+    echo "    git clone --branch ${MARVEEN_REF} https://github.com/${MARVEEN_REPO}.git marveen"
     echo "    cd marveen && ./install.sh"
     exit 1
     ;;
@@ -936,9 +941,9 @@ if [ ! -f "$INSTALL_DIR/package.json" ]; then
     echo -e "$(_t inst.u027)"
     # A repo default branch-e a develop, de a publikus telepito main-rol fut
     # (a Windows/WSL wrapper is main-rol fetcheli a scriptet) -> pineljuk a main-t.
-    # MARVEENLANG1763: the same ref the language file came from (default main).
-    git clone --depth 1 --branch "$MARVEEN_REF" https://github.com/Szotasz/marveen.git "$TARGET_DIR" \
-      || fail "git clone sikertelen: https://github.com/Szotasz/marveen.git (${MARVEEN_REF} branch)"
+    # MARVEENLANG1763: the same ref the language file came from (default MARVEEN_DEFAULT_REF, KISFSREPO1220).
+    git clone --depth 1 --branch "$MARVEEN_REF" "https://github.com/${MARVEEN_REPO}.git" "$TARGET_DIR" \
+      || fail "$(_t inst.u444 "https://github.com/${MARVEEN_REPO}.git")"
     ok "$(_t inst.u028)"
   fi
   echo -e "$(_t inst.u029)"
