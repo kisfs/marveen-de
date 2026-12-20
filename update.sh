@@ -1680,7 +1680,8 @@ register_seeded_schedules() {
 SCHED_REVIEW_NAMES=""
 
 # PERSONAESC1107 seed A: the seeds' language, read only (scripts/lib/seed-lang.sh -> persona-template.sh agent_text_lang;
-# update.sh never decides it). Every seeding and refresh below reads i18n/en/<rel> for <rel> on en when it exists.
+# update.sh never decides it). Every seeding and refresh below reads i18n/en/<rel> for <rel> on en when it exists, and on
+# de (LANGDESEED1220) i18n/de/<rel> first.
 # Without the helper (a tree from before seed A): Hungarian, as before.
 SEED_LANG=hu
 if [ -f "$INSTALL_DIR/scripts/lib/seed-lang.sh" ]; then

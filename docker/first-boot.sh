@@ -162,10 +162,18 @@ for src in skills/skill-factory seed-skills/*/; do
   cp -R "$src" "$HOME/.claude/skills/$n" || continue
   # seed A: on en, the English version of each of its Markdown files over the copied one (the image has no .git, so the
   # whole i18n/en/<skill> tree is the list).
-  if [ "$SEED_LANG" = en ] && [ -d "i18n/en/${src%/}" ]; then
+  # LANGDESEED1220: on de the English versions first, then the German ones over them (a file without a German version
+  # stays English).
+  if { [ "$SEED_LANG" = en ] || [ "$SEED_LANG" = de ]; } && [ -d "i18n/en/${src%/}" ]; then
     (cd "i18n/en/${src%/}" && find . -type f -name '*.md') | while IFS= read -r rel; do
       rel="${rel#./}"; mkdir -p "$HOME/.claude/skills/$n/$(dirname "$rel")"
       cp "i18n/en/${src%/}/$rel" "$HOME/.claude/skills/$n/$rel"
+    done
+  fi
+  if [ "$SEED_LANG" = de ] && [ -d "i18n/de/${src%/}" ]; then
+    (cd "i18n/de/${src%/}" && find . -type f -name '*.md') | while IFS= read -r rel; do
+      rel="${rel#./}"; mkdir -p "$HOME/.claude/skills/$n/$(dirname "$rel")"
+      cp "i18n/de/${src%/}/$rel" "$HOME/.claude/skills/$n/$rel"
     done
   fi
   say "skill seeded: $n"

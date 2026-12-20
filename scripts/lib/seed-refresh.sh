@@ -117,6 +117,27 @@ seed_en_file() {
   return 0
 }
 
+# LANGDESEED1220: the German version (scripts/lib/seed-lang.sh seed_de_rel: i18n/de/<rel>), the same rules as
+# seed_en_file; empty without the helper (a tree from before the German seeds).
+seed_de_file() {
+  command -v seed_de_rel >/dev/null 2>&1 || return 0
+  _sd_rel="$(seed_de_rel "$1")"
+  if [ -n "$_sd_rel" ] && [ -f "$INSTALL_DIR/$_sd_rel" ] && [ ! -L "$INSTALL_DIR/$_sd_rel" ]; then
+    printf '%s' "$INSTALL_DIR/$_sd_rel"
+  fi
+  return 0
+}
+
+# The version of $1 a dir in language $2 is refreshed from: on de the German one, else (and on en) the English one;
+# empty when there is none (the caller keeps the plain file), and always empty on hu.
+seed_lang_file() {
+  _sl_f=""
+  [ "$2" = de ] && _sl_f="$(seed_de_file "$1")"
+  if [ -z "$_sl_f" ] && { [ "$2" = en ] || [ "$2" = de ]; }; then _sl_f="$(seed_en_file "$1")"; fi
+  printf '%s' "$_sl_f"
+  return 0
+}
+
 # True (0) iff $1 (an installed file) is untouched as EITHER language's shipped version: a historical version of $2 or
 # of its English version, rendered by mode $3. A language switch is a refresh of an untouched copy, nothing more.
 seed_copy_is_untouched_any() {
@@ -124,7 +145,10 @@ seed_copy_is_untouched_any() {
   command -v seed_en_rel >/dev/null 2>&1 || return 1
   _su_en="$(seed_en_rel "$2")"
   [ -n "$_su_en" ] || return 1
-  seed_copy_is_untouched "$1" "$_su_en" "$3"
+  seed_copy_is_untouched "$1" "$_su_en" "$3" && return 0
+  # LANGDESEED1220: the German version is shipped content too.
+  command -v seed_de_rel >/dev/null 2>&1 || return 1
+  seed_copy_is_untouched "$1" "$(seed_de_rel "$2")" "$3"
 }
 
 # The language ONE seeded dir is refreshed in (EGM design review M4: never half a dir). $1 = repo-relative dir, $2 = the
@@ -142,7 +166,11 @@ seed_refresh_dir_lang() {
       _dl_rel="${_dl_rel#./}"
       [ -f "$2/$_dl_rel" ] || continue
       seed_copy_is_untouched_any "$2/$_dl_rel" "$1/$_dl_rel" "$3" || _dl_all=0
-      seed_copy_is_untouched "$2/$_dl_rel" "$(seed_en_rel "$1/$_dl_rel")" "$3" && _dl_cur=en
+      seed_copy_is_untouched "$2/$_dl_rel" "$(seed_en_rel "$1/$_dl_rel")" "$3" && [ "$_dl_cur" = hu ] && _dl_cur=en
+      # LANGDESEED1220: a copy that is the German version keeps the dir German.
+      if command -v seed_de_rel >/dev/null 2>&1 && [ -f "$INSTALL_DIR/$(seed_de_rel "$1/$_dl_rel")" ]; then
+        seed_copy_is_untouched "$2/$_dl_rel" "$(seed_de_rel "$1/$_dl_rel")" "$3" && _dl_cur=de
+      fi
     done <<EOF_DL
 $_dl_files
 EOF_DL
@@ -181,6 +209,10 @@ refresh_one_seed_file() {
   # otherwise an English copy would never equal the Hungarian `want` and every update would rewrite it.
   if [ "${seed_dir_lang:-hu}" = en ]; then
     _rf_en="$(seed_en_file "$rel")"
+    [ -n "$_rf_en" ] && f="$_rf_en"
+  elif [ "${seed_dir_lang:-hu}" = de ] && command -v seed_lang_file >/dev/null 2>&1; then
+    # LANGDESEED1220: on de the German version, falling back to the English one.
+    _rf_en="$(seed_lang_file "$rel" de)"
     [ -n "$_rf_en" ] && f="$_rf_en"
   fi
   # Already identical to what we would write -> not an update. Without this
@@ -262,6 +294,7 @@ refresh_untouched_seeds() {
     if [ -f "${d}SKILL.md" ] && [ -f "$target_root/$name/SKILL.md" ]; then
       _sc_src="${d}SKILL.md"
       if [ "$seed_dir_lang" = en ]; then _sc_en="$(seed_en_file "$src_rel/$name/SKILL.md")"; [ -n "$_sc_en" ] && _sc_src="$_sc_en"; fi
+      if [ "$seed_dir_lang" = de ] && command -v seed_lang_file >/dev/null 2>&1; then _sc_en="$(seed_lang_file "$src_rel/$name/SKILL.md" de)"; [ -n "$_sc_en" ] && _sc_src="$_sc_en"; fi
       want="$(render_seed_file "$_sc_src" "$mode" | shasum -a 256 | awk '{print $1}')"
       have="$(shasum -a 256 <"$target_root/$name/SKILL.md" | awk '{print $1}')"
       [ "$want" = "$have" ] && skill_current=1
@@ -283,6 +316,7 @@ refresh_untouched_seeds() {
         sched_pre_verify_once
         mkdir -p "$(dirname "$installed")"
         if [ "$seed_dir_lang" = en ]; then _am_en="$(seed_en_file "$src_rel/$name/$rel")"; [ -n "$_am_en" ] && f="$_am_en"; fi
+        if [ "$seed_dir_lang" = de ] && command -v seed_lang_file >/dev/null 2>&1; then _am_en="$(seed_lang_file "$src_rel/$name/$rel" de)"; [ -n "$_am_en" ] && f="$_am_en"; fi
         if [ "$mode" = "verbatim" ]; then
           cp -p "$f" "$installed"   # verbatim keeps the mode bits (a skill's scripts)
         else
@@ -345,7 +379,13 @@ sched_task_all_shipped() {
       # seed A (EGM review M1): the shipped English version of the same file is shipped content too.
       _sa_en="$(seed_en_file "${_sa_src#"$INSTALL_DIR"/}/$_sa_rel")"
       [ -n "$_sa_en" ] || return 1
-      [ "$(render_seed_file "$_sa_en" "$_sa_mode" | shasum -a 256 | awk '{print $1}')" = "$_sa_have" ] || return 1
+      if [ "$(render_seed_file "$_sa_en" "$_sa_mode" | shasum -a 256 | awk '{print $1}')" != "$_sa_have" ]; then
+        # LANGDESEED1220: the shipped German version too.
+        command -v seed_de_file >/dev/null 2>&1 || return 1
+        _sa_de="$(seed_de_file "${_sa_src#"$INSTALL_DIR"/}/$_sa_rel")"
+        [ -n "$_sa_de" ] || return 1
+        [ "$(render_seed_file "$_sa_de" "$_sa_mode" | shasum -a 256 | awk '{print $1}')" = "$_sa_have" ] || return 1
+      fi
     fi
   done <<EOF_SA
 $_sa_list

@@ -5,10 +5,12 @@
 # READ here) the seeders write the English version's bytes to the target path of `<rel>`. src/web/seed-lang.ts is the
 # same rule for the dashboard's ensureDefaultScheduledTasks.
 #
-#   seed_lang <install dir>                 en|hu (persona-template.sh agent_text_lang, read only)
+#   seed_lang <install dir>                 en|hu|de (persona-template.sh agent_text_lang, read only; de only when
+#                                           the key is exactly de, every other reader serves that as en)
 #   seed_en_rel <rel>                       the English version's repo-relative path (it may not exist)
-#   seed_src_for <install dir> <rel> <lang> the absolute file to read for <rel>: the English version on en when it
-#                                           exists, else <rel> itself
+#   seed_de_rel <rel>                       the German version's repo-relative path (it may not exist)
+#   seed_src_for <install dir> <rel> <lang> the absolute file to read for <rel>: on de the German version when it
+#                                           exists, on en and de the English version when it exists, else <rel> itself
 #
 # A seeder sources this once. Without it (an older image, a test harness that slices one loop out of a script) the
 # caller defines the fallback: hu, the plain file, i.e. the behaviour before seed A.
@@ -48,16 +50,30 @@ _seed_lang_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=persona-template.sh
 . "$_seed_lang_dir/persona-template.sh"
 
+# LANGDESEED1220: de when the key is exactly de (an install of the German edition, persona-template.sh keeps it), so the
+# seeders read i18n/de/<rel>; a file without a German version falls back to the English one. hu and en as before.
 seed_lang() {
-  case "$(agent_text_lang "$1")" in en) printf 'en' ;; *) printf 'hu' ;; esac
+  case "$(agent_text_lang "$1")" in
+    en) if [ "$(_atl_value "$1")" = de ]; then printf 'de'; else printf 'en'; fi ;;
+    *) printf 'hu' ;;
+  esac
 }
 
 seed_en_rel() {
   case "$1" in *.md) printf 'i18n/en/%s' "$1" ;; esac
 }
 
+seed_de_rel() {
+  case "$1" in *.md) printf 'i18n/de/%s' "$1" ;; esac
+}
+
 seed_src_for() {
-  local install="$1" rel="$2" lang="$3" en
+  local install="$1" rel="$2" lang="$3" en de
+  if [ "$lang" = de ]; then
+    de="$(seed_de_rel "$rel")"
+    if [ -n "$de" ] && [ -f "$install/$de" ] && [ ! -L "$install/$de" ]; then printf '%s' "$install/$de"; return 0; fi
+    lang=en
+  fi
   if [ "$lang" = en ]; then
     en="$(seed_en_rel "$rel")"
     # a regular file only, as update.sh seed_en_file: a symlink is never followed (Dani 73301 (1))

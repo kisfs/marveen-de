@@ -23,7 +23,7 @@ import { sanitizeCapabilityTag, CAPABILITY_TAG_MAX_PER_AGENT } from '../prompt-s
 import { TMP_ROOT_PREFIXES as _TMP_PREFIXES } from './tmp-root-prefixes.js'
 import { shellWord } from './sanitize.js'
 import { agentTokensEnabled, dashboardTokenPathFor, ensureAgentToken, mainTokenPath } from './agent-tokens.js'
-import { agentTextLang, type AgentTextLang } from './agent-text-lang.js'
+import { agentTextLang, ownerTextLang, type AgentTextLang, type OwnerTextLang } from './agent-text-lang.js'
 import { timeSectionRetiredHu, timeSectionRetiredEn } from './time-section-retired.js'
 import { seedSourceFor } from './seed-lang.js'
 import {
@@ -3960,11 +3960,12 @@ export function decideDefaultTaskSeed(seedWhen: DefaultTaskSeedWhen | undefined,
 
 /**
  * Seeds the repo's top-level scheduled tasks into ~/.claude. `lang` (PERSONAESC1107 seed A): the install's agent-text
- * language, read only; on en a Markdown file comes from i18n/en/<its repo path> when that exists (src/web/seed-lang.ts,
+ * language, read only; on en a Markdown file comes from i18n/en/<its repo path> when that exists, on de (LANGDESEED1220,
+ * the key exactly de) from i18n/de/<its repo path> first (src/web/seed-lang.ts,
  * the same rule as the shell seeders). A parameter so a test does not depend on the checkout's .env and CLAUDE.md.
  * `deps` answers a task's `seedWhen` condition (MEMCONSONCE1118, above); a parameter for the same reason.
  */
-export function ensureDefaultScheduledTasks(lang: AgentTextLang = agentTextLang(), deps: DefaultTaskSeedDeps = DEFAULT_TASK_SEED_DEPS): void {
+export function ensureDefaultScheduledTasks(lang: OwnerTextLang = ownerTextLang(), deps: DefaultTaskSeedDeps = DEFAULT_TASK_SEED_DEPS): void {
   const repoTasks = join(PROJECT_ROOT, 'scheduled-tasks')
   if (!existsSync(repoTasks)) return
   const destRoot = join(homedir(), '.claude', 'scheduled-tasks')
