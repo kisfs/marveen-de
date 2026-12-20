@@ -88,3 +88,16 @@ export function agentFacingLang(dashboardLang: () => unknown, read: (keys: strin
     return 'hu'
   }
 }
+
+/** LANGDE5A1220: a language an agent-facing text table may hold (hu, en, and de where a German table exists). */
+export type AgentFacingLang = OwnerTextLang
+
+/**
+ * LANGDE5A1220: agentFacingLang() for a text that has a German table (the wake texts, the directive envelope, the
+ * inbox nudge, the federation block, the capability summary): de when the key is exactly de, as ownerTextLang() and
+ * the shell readers decide it; hu and en exactly as agentFacingLang() gives them. A German DASHBOARD_LANG without the
+ * key stays en, as before: de comes only from the install's key.
+ */
+export function agentFacingLangDe(dashboardLang: () => unknown, read: (keys: string[]) => Record<string, string> = readEnvFile): AgentFacingLang {
+  return read(['AGENT_TEXT_LANG']).AGENT_TEXT_LANG === 'de' ? 'de' : agentFacingLang(dashboardLang, read)
+}

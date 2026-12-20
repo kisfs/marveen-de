@@ -52,7 +52,7 @@
 // not get this wake next to its own directive; the two manual routes schedule
 // after that call.
 import { statSync } from 'node:fs'
-import { agentFacingLang, type AgentTextLang } from './agent-text-lang.js'
+import { agentFacingLangDe, type AgentFacingLang } from './agent-text-lang.js'
 import { getEffectiveSettingValue } from '../settings-store.js'
 import { logger } from '../logger.js'
 
@@ -74,12 +74,22 @@ export type RestartWakeSender = (agent: string, session: string, text: string) =
  * sentences change: the bracketed prefix ([RESTART-WAKE], [CONTEXT-RESTART-GATE]) is what other code and the agents'
  * directive rules match, so it stays the same in both languages.
  */
-export function wakeTextLang(): AgentTextLang {
-  return agentFacingLang(() => getEffectiveSettingValue('DASHBOARD_LANG'))
+export function wakeTextLang(): AgentFacingLang {
+  // LANGDE5A1220: de when AGENT_TEXT_LANG is exactly de (the German edition's install); hu and en as before.
+  return agentFacingLangDe(() => getEffectiveSettingValue('DASHBOARD_LANG'))
 }
 
 /** The wake text. Short on purpose: the conversation itself is back, this only restarts the turn. */
-export function restartWakePrompt(reason: string, lang: AgentTextLang = wakeTextLang()): string {
+export function restartWakePrompt(reason: string, lang: AgentFacingLang = wakeTextLang()): string {
+  if (lang === 'de') {
+    return (
+      `[RESTART-WAKE] Das System hat deine Sitzung neu gestartet (--continue, Grund: ${reason}): ` +
+      'Das bisherige Gespräch ist noch da, aber die laufende Runde wurde abgebrochen. ' +
+      'Sieh dir deine letzten Schritte und dein Kanban-Board an und MACH dort WEITER, wo du unterbrochen wurdest. ' +
+      'Fang nicht von vorn an, was schon erledigt ist, und delegiere nicht noch einmal, was du bereits übergeben hast. ' +
+      'Wenn gerade keine Arbeit lief, ist auch das ein vollständiger Zustand: Dann denk dir keine Aufgabe aus.'
+    )
+  }
   if (lang === 'en') {
     return (
       `[RESTART-WAKE] The system restarted your session (--continue, reason: ${reason}): ` +
@@ -167,9 +177,10 @@ export function freshHandoff(
 }
 
 /** "2026-11-15T16:21Z, 12 perce": the stamp to the minute (UTC) and the age in whole minutes. */
-function handoffWhen(h: FreshHandoff, lang: AgentTextLang): string {
+function handoffWhen(h: FreshHandoff, lang: AgentFacingLang): string {
   const stamp = `${new Date(h.mtimeMs).toISOString().slice(0, 16)}Z`
   const minutes = Math.floor(h.ageMs / 60_000)
+  if (lang === 'de') return `${stamp}, ${minutes < 1 ? 'vor weniger als einer Minute' : minutes === 1 ? 'vor 1 Minute' : `vor ${minutes} Minuten`}`
   if (lang === 'en') return `${stamp}, ${minutes < 1 ? 'less than a minute ago' : `${minutes} minutes ago`}`
   return `${stamp}, ${minutes < 1 ? 'kevesebb mint egy perce' : `${minutes} perce`}`
 }
@@ -183,7 +194,27 @@ function handoffWhen(h: FreshHandoff, lang: AgentTextLang): string {
  * (null) is not mentioned at all. Either way the text forbids a channel post
  * about the restart.
  */
-export function mainRestartWakePrompt(reason: string, handoff: FreshHandoff | null, lang: AgentTextLang = wakeTextLang()): string {
+export function mainRestartWakePrompt(reason: string, handoff: FreshHandoff | null, lang: AgentFacingLang = wakeTextLang()): string {
+  if (lang === 'de') {
+    const whereDe = handoff
+      ? `Die Übergabe ${handoff.path} ist aktuell (geschrieben: ${handoffWhen(handoff, 'de')}): Lies sie und SETZ die dort beschriebene Arbeit FORT. ` +
+        'Was seit der Übergabe passiert ist, zeigen dein Kanban-Board und deine hot-Erinnerungen: Sieh dir auch die an. ' +
+        'JEDER Punkt unter Next Steps in der Übergabe ist eine Aufgabe, auch ohne Karte: Leg in dieser ersten Runde für jeden Punkt ohne Karte eine an ' +
+        '(oder schreib daneben, warum er keine braucht). Das Kanban-Board ist NICHT die vollständige Aufgabenliste. '
+      : 'Sieh dir dein Kanban-Board und deine hot-Erinnerungen an und SETZ die begonnene Arbeit von dort aus FORT. '
+    const idleDe = handoff
+      ? 'Ein offener Punkt der Übergabe ist laufende Arbeit, auch ohne Karte. ' +
+        'Wenn gerade keine Arbeit lief und auch die Übergabe keinen offenen Punkt hat, ist auch das ein vollständiger Zustand: Dann denk dir keine Aufgabe aus. '
+      : 'Wenn gerade keine Arbeit lief, ist auch das ein vollständiger Zustand: Dann denk dir keine Aufgabe aus. '
+    return (
+      `[RESTART-WAKE] Deine Sitzung wurde von Hand neu gestartet (frischer Start, Grund: ${reason}): ` +
+      'Das bisherige Gespräch ist NICHT mehr da. ' +
+      whereDe +
+      'Fang nicht von vorn an, was schon erledigt ist, und delegiere nicht noch einmal, was du bereits übergeben hast. ' +
+      idleDe +
+      'Schick wegen des Neustarts KEINE Nachricht in deinen Kanal.'
+    )
+  }
   if (lang === 'en') {
     const whereEn = handoff
       ? `The handoff ${handoff.path} is fresh (written: ${handoffWhen(handoff, 'en')}): read it, and CONTINUE the work it describes. ` +

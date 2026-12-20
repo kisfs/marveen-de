@@ -61,7 +61,7 @@ import { logger } from '../logger.js'
 import { MAIN_AGENT_ID } from '../config.js'
 import { getPendingMessages } from '../db.js'
 import { getEffectiveSettingValue } from '../settings-store.js'
-import { agentFacingLang } from './agent-text-lang.js'
+import { agentFacingLangDe, type AgentFacingLang } from './agent-text-lang.js'
 import { MAIN_CHANNELS_SESSION } from './main-agent.js'
 import { isSessionReadyForPrompt, sendPromptToSession, sessionExistsOnHost, clearFeedbackModalAndRecheck } from './agent-process.js'
 import { sendAlert } from './channel-monitor.js'
@@ -101,7 +101,9 @@ const BUSY_WAIT_LOG_INTERVAL_MS = 10 * 60_000
 // tmux send-keys (channel-monitor precedent); each drained block carries its
 // own security preamble, which stays the authoritative framing.
 export const NUDGE_MAX_CHARS = 70
-export function nudgeText(lang: 'hu' | 'en'): string {
+export function nudgeText(lang: AgentFacingLang): string {
+  // LANGDE5A1220: the German line is ASCII as well (no umlaut), and asks instead of asserting, as the other two.
+  if (lang === 'de') return '[Inbox] Stehen oben neue Eingangsblocks? Bearbeiten, sonst weiter.'
   return lang === 'en'
     ? '[Inbox] If new inbound blocks appear above, process them; else skip.'
     : '[Inbox] Ha fent uj bejovo blokk van, dolgozd fel; ha nincs, hagyd.'
@@ -236,8 +238,8 @@ export function recordVoiceNudge(state: NudgeState, now: number, voiceRowId: num
 }
 
 // PERSONAESC1107: AGENT_TEXT_LANG when set, else DASHBOARD_LANG as before (agent-text-lang.ts agentFacingLang).
-function resolveLang(): 'hu' | 'en' {
-  return agentFacingLang(() => getEffectiveSettingValue('DASHBOARD_LANG'))
+function resolveLang(): AgentFacingLang {
+  return agentFacingLangDe(() => getEffectiveSettingValue('DASHBOARD_LANG'))
 }
 
 let state: NudgeState = { ...INITIAL_NUDGE_STATE }

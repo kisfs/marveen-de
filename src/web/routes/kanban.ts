@@ -30,7 +30,7 @@ import {
 } from '../../db.js'
 import { hasControlOrBidiChar, firstDisallowedBoardTextChar, stripDisallowedBoardTextChars } from '../../board-text.js'
 import { normalizeKanbanRefs } from '../kanban-ref-normalize.js'
-import { agentTextLang, type AgentTextLang } from '../agent-text-lang.js'
+import { ownerTextLang, type AgentFacingLang } from '../agent-text-lang.js'
 import { OWNER_NAME, BOT_NAME, MAIN_AGENT_ID, PROJECT_ROOT, STORE_DIR, KANBAN_LABEL_COLORS, KANBAN_LABEL_COLORS_REJECTED, KANBAN_LABEL_COLORS_OVERFLOW, DB_FILENAME } from '../../config.js'
 import { agentDir, listAgentNames, readAgentDisplayName } from '../agent-config.js'
 import { shellWord } from '../sanitize.js'
@@ -102,11 +102,16 @@ export function kanbanCreateWarnings(data: Record<string, unknown>): KanbanCreat
 }
 
 // warning_text is read by the calling agent, so it follows the install's
-// agent-text language (agentTextLang: AGENT_TEXT_LANG, else Hungarian unless the
+// agent-text language (ownerTextLang: AGENT_TEXT_LANG, de only for exactly de, else Hungarian unless the
 // install was rendered English). The route passes it; the default keeps the helper pure.
-export function kanbanCreateWarningText(warnings: readonly KanbanCreateWarning[], lang: AgentTextLang = 'hu'): string {
+export function kanbanCreateWarningText(warnings: readonly KanbanCreateWarning[], lang: AgentFacingLang = 'hu'): string {
   const project = warnings.includes('missing_project')
   const due = warnings.includes('missing_due_date')
+  if (lang === 'de') {
+    // LANGDE5A1220: the German install (ownerTextLang: de only for the key exactly de).
+    const what = project && due ? 'kein Projekt und kein Fälligkeitsdatum' : project ? 'kein Projekt' : due ? 'kein Fälligkeitsdatum' : ''
+    return what ? `Die Karte wurde angelegt, hat aber ${what}. Es lohnt sich, das nachzutragen: Das Board lässt sich nach Priorität und Fälligkeit sortieren.` : ''
+  }
   if (lang === 'en') {
     const what = project && due ? 'project or due date' : project ? 'project' : due ? 'due date' : ''
     return what ? `The card was created, but it has no ${what}. Worth adding: the board can be ordered by priority and due date.` : ''
@@ -1246,7 +1251,7 @@ export async function tryHandleKanban(ctx: RouteContext): Promise<boolean> {
     // without them still gets created, and the caller is told what is missing.
     const warnings = kanbanCreateWarnings(data)
     json(res, warnings.length > 0
-      ? { ok: true, id, warnings, warning_text: kanbanCreateWarningText(warnings, agentTextLang()) }
+      ? { ok: true, id, warnings, warning_text: kanbanCreateWarningText(warnings, ownerTextLang()) }
       : { ok: true, id })
     return true
   }

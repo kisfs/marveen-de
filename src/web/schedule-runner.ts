@@ -16,7 +16,7 @@ import { isRepoShippedScript } from './precheck-trust.js'
 import { preCheckScriptPath } from './precheck-path.js'
 import { atomicWriteFileSync } from './atomic-write.js'
 import { logger } from '../logger.js'
-import { agentTextLang } from './agent-text-lang.js'
+import { ownerTextLang } from './agent-text-lang.js'
 import { decideDesktopGate, readDesktopLock, recordDesktopSkip } from './desktop-lock.js'
 import {
   PROJECT_ROOT,
@@ -2010,7 +2010,21 @@ const usageLimitEpisodes = new Map<string, UsageLimitEpisode>()
 // here, not read from the screen). The owner's copy keeps the banner.
 export function usageLimitMainAgentText(agentName: string, skipUntilMs: number, route: UsageLimitNoticeRoute): string {
   const minutes = Math.round(USAGE_LIMIT_PROBE_INTERVAL_MS / 60_000)
-  if (agentTextLang() === 'hu') {
+  // LANGDE5A1220: ownerTextLang() is agentTextLang(), and de for the key exactly de.
+  const lang = ownerTextLang()
+  if (lang === 'de') {
+    const safeAgentName = AGENT_NAME_RE.test(agentName) ? agentName : '[unbekannter Agentenname]'
+    const probeAt = new Date(skipUntilMs).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: APP_TZ })
+    return [
+      `[USAGE-LIMIT] Die Sitzung ${safeAgentName} hat ihr Kontingent aufgebraucht (usage-limited).`,
+      'Geplante Aufgaben gebe ich nicht in sie ein, weil sie sie ohnehin nicht ausführen könnte: Häufig laufende Aufgaben (skipIfBusy) werden als "skipped-usage-limit" übersprungen, die übrigen kommen mit dem Grund "usage-limited" in die Warteschlange und laufen nach dem Probelauf oder sobald das Kontingent wieder da ist.',
+      `Alle ${minutes} Minuten lasse ich eine Aufgabe als Probelauf durch (die nächste nach ${probeAt} Uhr); sobald das Kontingent wieder da ist, läuft alles wieder wie gewohnt.`,
+      route === 'main'
+        ? 'Der private Chat des Inhabers bekommt diesen Hinweis nicht (USAGE_LIMIT_NOTICE_ROUTE=main). Entscheide, ob du eingreifen musst (zum Beispiel den Agenten auf ein anderes Abo umstellen oder seine Arbeit neu verteilen), und sag dem Inhaber Bescheid, falls er davon wissen muss.'
+        : 'Der Inhaber bekommt denselben Hinweis auch im privaten Chat. Entscheide, ob du eingreifen musst (zum Beispiel den Agenten auf ein anderes Abo umstellen oder seine Arbeit neu verteilen).',
+    ].join('\n')
+  }
+  if (lang === 'hu') {
     const safeAgentName = AGENT_NAME_RE.test(agentName) ? agentName : '[ismeretlen ügynöknév]'
     const probeAt = new Date(skipUntilMs).toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit', timeZone: APP_TZ })
     return [

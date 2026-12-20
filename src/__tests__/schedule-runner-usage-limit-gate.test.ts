@@ -36,7 +36,7 @@ const CLEAN_PANE = LIMITED_PANE.replace(`  ⎿  ${BANNER}`, '● Nothing to drai
 
 const mockAppendTaskRun = vi.fn()
 const mockCreateAgentMessage = vi.fn()
-let textLang: 'hu' | 'en' = 'hu'
+let textLang: 'hu' | 'en' | 'de' = 'hu'
 let routeSetting: string | undefined
 const mockSendPrompt = vi.fn(async () => 'sent')
 const mockListScheduledTasks = vi.fn(() => [] as ScheduledTask[])
@@ -77,6 +77,8 @@ let retryRows: RetryRow[] = []
 vi.mock('../web/agent-text-lang.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../web/agent-text-lang.js')>()),
   agentTextLang: () => textLang,
+  // LANGDE5A1220: the usage-limit text reads ownerTextLang (agentTextLang, and de for the key exactly de).
+  ownerTextLang: () => textLang,
 }))
 
 vi.mock('../db.js', () => ({
@@ -449,12 +451,12 @@ describe('readUsageLimitNoticeRoute', () => {
 describe('usageLimitMainAgentText', () => {
   beforeEach(() => { textLang = 'hu' })
 
-  for (const lang of ['hu', 'en'] as const) {
+  for (const lang of ['hu', 'en', 'de'] as const) {
     it(`ULN8 ${lang}: only valid agent names enter the main-agent text`, async () => {
       textLang = lang
       const { usageLimitMainAgentText } = await import('../web/schedule-runner.js')
       const skipUntilMs = Date.parse('2026-09-20T02:45:00.000Z')
-      const placeholder = lang === 'hu' ? '[ismeretlen ügynöknév]' : '[unrecognised agent name]'
+      const placeholder = lang === 'hu' ? '[ismeretlen ügynöknév]' : lang === 'de' ? '[unbekannter Agentenname]' : '[unrecognised agent name]'
       const validName = 'agent_1.valid-name'
       expect(AGENT_NAME_RE.test(validName)).toBe(true)
       expect(usageLimitMainAgentText(validName, skipUntilMs, 'both')).toContain(validName)
@@ -466,7 +468,9 @@ describe('usageLimitMainAgentText', () => {
         if (name !== '') expect(text).not.toContain(name)
         expect(text.split('\n')[0]).toBe(lang === 'hu'
           ? `[USAGE-LIMIT] A(z) ${placeholder} session kifogyott a keretből (usage-limit).`
-          : `[USAGE-LIMIT] The ${placeholder} session has run out of usage (usage-limited).`)
+          : lang === 'de'
+            ? `[USAGE-LIMIT] Die Sitzung ${placeholder} hat ihr Kontingent aufgebraucht (usage-limited).`
+            : `[USAGE-LIMIT] The ${placeholder} session has run out of usage (usage-limited).`)
       }
     })
   }

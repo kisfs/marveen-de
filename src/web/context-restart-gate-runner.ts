@@ -12,7 +12,7 @@ import { resolveAgentConfigDirForRead } from './claude-plans.js'
 import { agentSessionName, capturePane } from './agent-process.js'
 import { sendSystemDirective } from './system-directive.js'
 import { wakeTextLang } from './restart-wake.js'
-import type { AgentTextLang } from './agent-text-lang.js'
+import type { AgentFacingLang } from './agent-text-lang.js'
 import { detectPaneState } from '../pane-state.js'
 import { detectsUsageLimit } from '../model-fallback.js'
 import { readContextTokensFromProjectDir, projectsDirFor, readLastConversationTsFromProjectDir, readLastTurnActivityMs } from './active-model.js'
@@ -64,8 +64,25 @@ const INITIAL_DELAY_MS = 3 * 60_000   // 3 min
  * The nudge text. Deliberately short: the substance is already in the session
  * as SessionStart context, and re-stating it here would only compete with it.
  */
-export function gateWakePrompt(name: string, lang: AgentTextLang = wakeTextLang()): string {
+export function gateWakePrompt(name: string, lang: AgentFacingLang = wakeTextLang()): string {
   // RESTARTWAKEI18N1125: in the install's agent-text language; the [CONTEXT-RESTART-GATE] prefix stays as it is.
+  // LANGDE5A1220: German too; the block name TASK-FOLYTATAS and the Next Steps heading are the literal markers.
+  if (lang === 'de') {
+    return (
+      '[CONTEXT-RESTART-GATE] Du startest mit frischem Kontext, weil dich das Restart-Gate neu gestartet hat (/clear). ' +
+      'Die wiederhergestellten Blöcke enthalten das Ende des gelöschten Verlaufs (die letzten Anfragen, deine letzte Antwort, den Pfad des Transkripts) ' +
+      'und, falls gerade Arbeit lief, den TASK-FOLYTATAS-Block mit den schon erledigten Schritten und der nächsten Aktion. ' +
+      'Lies sie, prüf dein Kanban-Board und deine hot-Erinnerungen und MACH dort WEITER, wo du unterbrochen wurdest. ' +
+      'Fang nicht von vorn an, was schon erledigt ist, und delegiere nicht noch einmal, was du bereits übergeben hast. ' +
+      'Wenn du eine Übergabe (HANDOFF.md) hast, ist jeder offene Punkt unter Next Steps laufende Arbeit, auch ohne Karte: ' +
+      'Leg in dieser ersten Runde für jeden Punkt ohne Karte eine an (oder schreib daneben, warum er keine braucht). ' +
+      'Wenn keine Arbeit lief und auch die Übergabe keinen offenen Punkt hat, ist auch das ein vollständiger Zustand: Dann denk dir keine Aufgabe aus. ' +
+      'Schick wegen des frischen Kontexts KEINE Nachricht in deinen Kanal. ' +
+      (name === MAIN_AGENT_ID
+        ? 'Falls die Übergabe fehlerhaft war (der wiederhergestellte Block fehlt oder ist unlesbar, oder eine Anfrage ist verloren gegangen), halte das im Transkript fest und schreib dem Inhaber nichts.'
+        : `Nur falls die Übergabe fehlerhaft war (der wiederhergestellte Block fehlt oder ist unlesbar, oder eine Anfrage ist verloren gegangen), melde das per Agenten-Nachricht dem Hauptagenten (${MAIN_AGENT_ID}), nicht dem Inhaber.`)
+    )
+  }
   if (lang === 'en') {
     return (
       '[CONTEXT-RESTART-GATE] You started with a fresh context, because the gate restarted you (/clear). ' +
@@ -127,8 +144,8 @@ function isGateWorkChild(c: unknown): c is GateWorkChild {
 }
 
 /** `PID 4321 (2m)` in English, `PID 4321 (2p)` in Hungarian; whole minutes, rounded as the doctor output rounds them. */
-export function gateWorkChildLabel(c: GateWorkChild, lang: AgentTextLang): string {
-  return `PID ${c.pid} (${Math.round(c.ageSeconds / 60)}${lang === 'en' ? 'm' : 'p'})`
+export function gateWorkChildLabel(c: GateWorkChild, lang: AgentFacingLang): string {
+  return `PID ${c.pid} (${Math.round(c.ageSeconds / 60)}${lang === 'en' ? 'm' : lang === 'de' ? ' Min.' : 'p'})`
 }
 
 /**
@@ -140,7 +157,7 @@ export function gateWorkChildLabel(c: GateWorkChild, lang: AgentTextLang): strin
  */
 export function gateAlertText(
   a: { name: string; blockedSinceMin: number | string; reason: string; workChildren: readonly GateWorkChild[]; thresholdTokens: number; stuckLong: boolean },
-  lang: AgentTextLang = wakeTextLang(),
+  lang: AgentFacingLang = wakeTextLang(),
 ): string {
   const k = Math.round(a.thresholdTokens / 1000)
   const children = (Array.isArray(a.workChildren) ? a.workChildren : [])
@@ -148,6 +165,13 @@ export function gateAlertText(
     .slice(0, GATE_ALERT_MAX_CHILDREN)
     .map(c => gateWorkChildLabel(c, lang))
     .join('; ')
+  if (lang === 'de') {
+    const childInfo = children ? ` Blockierende Kindprozesse: ${children}` : ''
+    const escalation = a.stuckLong
+      ? ` ACHTUNG: Derselbe Grund besteht seit ${a.blockedSinceMin} Minuten unverändert, der Zustand löst sich also höchstwahrscheinlich NICHT von selbst. Das ist ein Befund, kein Abwarten: Entweder muss das Blockierende beendet oder das Gate darauf vorbereitet werden.`
+      : ''
+    return `[CONTEXT-RESTART-GATE-RIASZTAS] Das Gate des Agenten „${a.name}“ ist seit ${a.blockedSinceMin} Minuten durchgehend blockiert. Grund: ${a.reason}.${childInfo} Die Schwelle von ${k}k Token ist erreicht, aber das Gate öffnet nicht: Prüf, ob Arbeit hängen geblieben ist.${escalation} (Zur Information, keine Handlungsaufforderung.)`
+  }
   if (lang === 'en') {
     const childInfo = children ? ` Blocking child processes: ${children}` : ''
     const escalation = a.stuckLong

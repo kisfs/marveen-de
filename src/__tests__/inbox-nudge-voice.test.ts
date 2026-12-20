@@ -34,7 +34,8 @@ vi.mock('../web/fleet-freeze.js', () => ({
   whileNotFrozen: (_label: string, fn: (...a: unknown[]) => unknown) => (...a: unknown[]) => (m.frozen ? undefined : fn(...a)),
 }))
 vi.mock('../settings-store.js', () => ({ getEffectiveSettingValue: () => 'hu' }))
-vi.mock('../web/agent-text-lang.js', () => ({ agentFacingLang: () => 'hu' as const }))
+// LANGDE5A1220: the watcher reads agentFacingLangDe (de for the key exactly de).
+vi.mock('../web/agent-text-lang.js', () => ({ agentFacingLangDe: () => 'hu' as const }))
 
 import * as W from '../web/inbox-nudge-watcher.js'
 

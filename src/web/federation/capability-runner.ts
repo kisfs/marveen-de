@@ -16,7 +16,7 @@
 import { logger } from '../../logger.js'
 import { runAgent } from '../../agent.js'
 import { getEffectiveSettingValue } from '../../settings-store.js'
-import { agentFacingLang } from '../agent-text-lang.js'
+import { agentFacingLangDe, type AgentFacingLang } from '../agent-text-lang.js'
 import { getFederationConfig } from './config.js'
 import { catalogAgentNames } from './local-catalog.js'
 import {
@@ -40,8 +40,9 @@ const COLD_START_BATCH = 3
 let inflight: Promise<void> | null = null
 
 // PERSONAESC1107: AGENT_TEXT_LANG when set, else DASHBOARD_LANG as before (agent-text-lang.ts agentFacingLang).
-function resolveLang(): 'hu' | 'en' {
-  return agentFacingLang(() => getEffectiveSettingValue('DASHBOARD_LANG'))
+function resolveLang(): AgentFacingLang {
+  // LANGDE5A1220: de for the key exactly de (the summary is generated in German).
+  return agentFacingLangDe(() => getEffectiveSettingValue('DASHBOARD_LANG'))
 }
 
 async function runOnce(): Promise<void> {

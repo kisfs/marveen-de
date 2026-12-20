@@ -89,8 +89,9 @@ describe('kanbanCreateWarnings / kanbanCreateWarningText', () => {
     expect(kanbanCreateWarningText(['missing_due_date'], 'en')).toContain('has no due date.')
     expect(kanbanCreateWarningText([], 'en')).toBe('')
   })
-  it('the route passes the install language (agentTextLang), not a fixed Hungarian text', () => {
+  // LANGDE5A1220: ownerTextLang is agentTextLang, and de for the key exactly de (the German table).
+  it('the route passes the install language (ownerTextLang), not a fixed Hungarian text', () => {
     const route = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'web', 'routes', 'kanban.ts'), 'utf-8')
-    expect(route).toContain('kanbanCreateWarningText(warnings, agentTextLang())')
+    expect(route).toContain('kanbanCreateWarningText(warnings, ownerTextLang())')
   })
 })
