@@ -94,13 +94,16 @@ mkdir -p "$T/inst/dist" "$T/ubin"
 printf '#!/bin/bash\necho "$STUB_STATE"\n' > "$T/ubin/node"
 printf '#!/bin/bash\necho 0123456789abcdef0123456789abcdef01234567\n' > "$T/ubin/git"
 chmod +x "$T/ubin/node" "$T/ubin/git"
-printf '%s\n' "$UPD" > "$T/upd.sh"
+# LANGDESYNC1220: the German edition prints the en/de notice through update.sh's own _u table; the cut block needs it.
+UTAB="$(awk '/^UPD_LANG="\$MARVEEN_LANG"$/{on=1} on{print} on&&/^}$/{exit}' "$REPO/update.sh")"
+assert_contains "update.sh: the _u table was cut" "$UTAB" '_u() {'
+printf '%s\n%s\n' "$UTAB" "$UPD" > "$T/upd.sh"
 upd() { # $1 state, $2 lang
   STUB_STATE="$1" MARVEEN_LANG="$2" INSTALL_DIR="$T/inst" PATH="$T/ubin:$PATH" /bin/bash -c 'set -e; ORANGE=""; NC=""; DIM=""; . "$0"; echo END' "$T/upd.sh" 2>&1
 }
 OUT="$(upd open hu)"
 assert_contains "update, open: the warning (hu)" "$OUT" "Biztonság: az sshd még engedi, hogy $(id -un) unix-socket továbbítást nyisson"
-assert_contains "update, open: the official copy of the installed commit" "$OUT" "https://raw.githubusercontent.com/Szotasz/marveen/0123456789abcdef0123456789abcdef01234567/scripts/sshd-streamlocal-lock.sh"
+assert_contains "update, open: the official copy of the installed commit" "$OUT" "https://raw.githubusercontent.com/kisfs/marveen-de/0123456789abcdef0123456789abcdef01234567/scripts/sshd-streamlocal-lock.sh"
 assert_contains "update, open: into a fresh temp dir, for this user" "$OUT" "bash \"\$d/sshd-streamlocal-lock.sh\" --user $(id -un)"
 assert_contains "update, open: the update goes on" "$OUT" "END"
 OUT="$(upd open en)"

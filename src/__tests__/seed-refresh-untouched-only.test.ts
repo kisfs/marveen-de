@@ -282,7 +282,8 @@ describe('the shared seed-refresh lib (DOCKERSEEDREFRESH1108)', () => {
     const out = execFileSync('bash', ['-c', probe], { encoding: 'utf-8', env: { ...process.env, LC_ALL: 'C' } })
     expect(out.split('\n')[0]).toBe('same')
     expect(out.split('\n')[1].trim().split(' ')).toEqual(['_seed_report' /* DOCKERUX1118: the optional report hook's caller */, 'refresh_one_seed_file', 'refresh_untouched_seeds', 'register_refreshed_schedule', 'render_persona_file', 'render_seed_file', 'render_seed_stream',
-      'render_seed_template', 'render_seeded_task_config', 'sched_pre_verify_once', 'sched_task_all_shipped', 'seed_copy_is_untouched_any', 'seed_en_file',
+      'render_seed_template', 'render_seeded_task_config', 'sched_pre_verify_once', 'sched_task_all_shipped', 'seed_copy_is_untouched_any',
+      'seed_de_file' /* LANGDESYNC1220: the German edition's seed lookup */, 'seed_en_file', 'seed_lang_file',
       'seed_refresh_dir_lang', 'seed_refresh_groups'])
   })
 

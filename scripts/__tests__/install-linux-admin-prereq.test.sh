@@ -11,6 +11,8 @@
 # Hermetic: throwaway dirs, no sudo, no network, nothing installed.
 set -u
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+# LANGDESYNC1220: these checks read the Hungarian texts; the German edition's install-lang.sh defaults to de.
+export MARVEEN_LANG=hu
 PASS=0; FAIL=0
 pass() { PASS=$((PASS + 1)); echo "  PASS: $1"; }
 fail_t() { FAIL=$((FAIL + 1)); echo "  FAIL: $1"; }
