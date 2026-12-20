@@ -129,6 +129,12 @@ describe('marveen-api.sh: what each verb sends', () => {
     const help = await run(['--help'])
     expect(help.code).toBe(0)
     expect(help.stdout).toContain('  kanban-comment <card-id> <author> <content-file>')
+    expect(help.stdout).toContain('  kanban-stuck [--planned-days <n>] [--active-days <n>] [--json]')
+    // both note lines of kanban-stuck reach its own usage error (verb_usage keeps the '(' lines after the verb)
+    const stuck = await run(['kanban-stuck', '--planned-days', '0'])
+    expect(stuck.code).toBe(2)
+    expect(stuck.stderr).toContain('(read only: the cards started and then left idle')
+    expect(stuck.stderr).toContain('(<n> is a positive whole number of days')
     expect(seen).toHaveLength(0)
   })
 
@@ -152,6 +158,8 @@ describe('marveen-api.sh: what each verb sends', () => {
     expect(url.pathname).toBe('/api/memories')
     expect(Object.fromEntries(url.searchParams)).toEqual({ agent: 'dani', q: 'funkcionális', category: 'warm', strict: '1', since: '2026-10-01' })
     expect(seen[0].url).toContain('q=funkcion%C3%A1lis')
+    // memory_uses attribution: without it every search use is logged with agent_id NULL.
+    expect(seen[0].headers['x-agent-id']).toBe('dani')
     expect(r.stdout.split('\n')[0]).toBe('X-Memory-Search: strict=true; relaxed=false; hits=0')
   })
 
@@ -202,6 +210,56 @@ describe('marveen-api.sh: what each verb sends', () => {
     reply = { status: 400, body: '' }
     const r = await run(['memory-search', 'dani', 'x'])
     expect(r.code).toBe(1)
+    expect(r.stdout.split('\n')[0]).toMatch(/^X-Memory-Search: MISSING/)
+  })
+
+  it('memory-search --hybrid: mode=hybrid with the same filters, the hybrid label first, match kind per row', async () => {
+    const rows = [
+      { id: 7, category: 'warm', created_at: 1795572110, agent_id: 'dani', keywords: 'k', content: 'lexikális', match_kind: 'lexical+vector', score: 0.03, similarity: 0.61234 },
+      { id: 8, category: 'warm', created_at: 1795572110, agent_id: 'dani', keywords: null, content: 'csak vektor', match_kind: 'vector', score: 0.01, similarity: 0.5 },
+      { id: 9, category: 'warm', created_at: 1795572110, agent_id: 'dani', keywords: null, content: 'csak kulcsszó', match_kind: 'lexical', score: 0.01 },
+    ]
+    const label = 'fts=2; vector=2; relaxed=false; vector-only=false; vector-dropped=3; date=2026-10-01..'
+    reply = { status: 200, body: JSON.stringify(rows), headers: { 'X-Memory-Search': label } }
+    const r = await run(['memory-search', 'dani', 'irodai mentés', '--hybrid', '--category', 'warm', '--since', '2026-10-01', '--date', 'tegnap', '--until', '2026-12-01'])
+    expect(r.code).toBe(0)
+    const url = new URL(seen[0].url, 'http://x')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      agent: 'dani', q: 'irodai mentés', mode: 'hybrid', category: 'warm', date: 'tegnap', since: '2026-10-01', until: '2026-12-01', limit: '10',
+    })
+    const lines = r.stdout.split('\n')
+    expect(lines[0]).toBe(`X-Memory-Search: ${label}`)
+    expect(lines[1]).toMatch(/^#7 warm \S+ \S+ dani match=lexical\+vector sim=0\.612 \[k\] lexikális$/)
+    expect(lines[2]).toMatch(/^#8 warm \S+ \S+ dani match=vector sim=0\.500 \[\] csak vektor$/)
+    expect(lines[3]).toMatch(/^#9 warm \S+ \S+ dani match=lexical \[\] csak kulcsszó$/)
+    // An explicit --limit wins over the hybrid default; --json is the raw answer.
+    const j = await run(['memory-search', 'dani', 'q', '--hybrid', '--limit', '25', '--json'])
+    expect(new URL(seen[1].url, 'http://x').searchParams.get('limit')).toBe('25')
+    expect(j.stdout.split('\n')[0]).toBe(`X-Memory-Search: ${label}`)
+    expect(JSON.parse(j.stdout.split('\n').slice(1).join('\n'))).toEqual(rows)
+  })
+
+  it('memory-search without --hybrid sends no mode and no default limit, and prints no match kind', async () => {
+    reply = { status: 200, body: JSON.stringify([{ id: 7, category: 'warm', created_at: 1795572110, agent_id: 'dani', keywords: '', content: 'c', match_kind: 'strict' }]), headers: { 'X-Memory-Search': 'strict=false; relaxed=false; hits=1' } }
+    const r = await run(['memory-search', 'dani', 'q'])
+    expect(r.code).toBe(0)
+    expect(Object.fromEntries(new URL(seen[0].url, 'http://x').searchParams)).toEqual({ agent: 'dani', q: 'q' })
+    expect(r.stdout).not.toContain('match=')
+  })
+
+  it('memory-search: --strict with --hybrid is refused before anything is sent (exit 2)', async () => {
+    for (const args of [['--strict', '--hybrid'], ['--hybrid', '--strict']]) {
+      const r = await run(['memory-search', 'dani', 'q', ...args])
+      expect(r.code).toBe(2)
+      expect(r.stderr).toContain('--strict and --hybrid cannot be combined')
+      expect(r.stdout).toBe('')
+    }
+    expect(seen).toEqual([])
+  })
+
+  it('memory-search --hybrid: a missing label is printed as MISSING, as on the keyword path', async () => {
+    reply = { status: 200, body: '[]' }
+    const r = await run(['memory-search', 'dani', 'x', '--hybrid'])
     expect(r.stdout.split('\n')[0]).toMatch(/^X-Memory-Search: MISSING/)
   })
 
@@ -300,6 +358,20 @@ describe('marveen-api.sh: what each verb sends', () => {
     expect((await run(['memory-list', 'dani', 'hot'])).code).toBe(0)
     expect(seen[1].method).toBe('GET')
     expect(seen[1].url).toBe('/api/memories?agent=dani&category=hot&limit=40')
+  })
+
+  it('memory-list --offset: sent only when given, and a bad offset sends nothing (DREAMLISTCAP1217)', async () => {
+    expect((await run(['memory-list', 'dani', 'cold', '--limit', '200', '--offset', '400'])).code).toBe(0)
+    expect(seen[0].url).toBe('/api/memories?agent=dani&category=cold&limit=200&offset=400')
+    expect((await run(['memory-list', 'dani', 'cold', '--limit', '200', '--offset', '0'])).code).toBe(0)
+    expect(seen[1].url).toBe('/api/memories?agent=dani&category=cold&limit=200&offset=0')
+    expect((await run(['memory-list', 'dani', 'cold', '--limit', '200'])).code).toBe(0)
+    expect(seen[2].url).not.toContain('offset')
+    for (const bad of ['-1', 'x', '1;2', '']) {
+      expect((await run(['memory-list', 'dani', 'cold', '--offset', bad])).code).toBe(2)
+    }
+    expect((await run(['memory-list', 'dani', 'cold', '--offset'])).code).toBe(2)
+    expect(seen).toHaveLength(3)
   })
 
   it('message-close: notify is a real JSON boolean, the result comes from a file', async () => {
@@ -484,6 +556,36 @@ describe('marveen-api.sh: a recipe payload file is sent once', () => {
     const bad = await run(['approval-request', 'dani', 'email_send', '3600', file('pb.txt', 'Levél'), '--payload-file', file('q.json', '{not json')])
     expect(bad.code).not.toBe(0)
     expect(seen.length).toBe(before)
+  })
+
+  // GSHAREDFOLDERGATE1219: the dashboard refuses a gate-shaped request with the failed check and the gate's recipe; the
+  // block is longer than the usual 500-character cut, and the agent files again from it.
+  it('approval-request refused by the gate check (422/503): code, retry, message and the whole recipe; exit 1; both files kept', async () => {
+    const block = `[NAPTAR-KAPU OSSZEFOGLALO]\nmuvelet: gdrive.addPermission\n${'mezo.x: "y"\n'.repeat(60)}horgony: ${'b'.repeat(64)}\n[/NAPTAR-KAPU OSSZEFOGLALO]`
+    expect(block.length).toBeGreaterThan(600)
+    const canon = '{"input":{"fileId":"1"},"op":"gdrive.addPermission"}'
+    reply = { status: 422, body: JSON.stringify({ error: 'The request does not verify against the sharing gate (block_missing); nothing was filed', code: 'block_missing', message: 'A leírás nem tartalmazza szó szerint a kapu összefoglalóját.', retry: true, recipe: { block, canon, anchor: 'b'.repeat(64) } }) }
+    const d = file('gate-desc.txt', 'Megosztás')
+    const p = file('gate-payload.json', canon)
+    const r = await run(['approval-request', 'dani', 'permission_change', '86400', d, '--content-hash', 'b'.repeat(64), '--payload-file', p])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain('FAIL: HTTP 422: block_missing (retry: yes)')
+    expect(r.stderr).toContain('A leírás nem tartalmazza szó szerint a kapu összefoglalóját.')
+    expect(r.stderr).toContain(`Anchor (--content-hash): ${'b'.repeat(64)}`)
+    expect(r.stderr).toContain(`\n${block}\n`)
+    expect(r.stderr).toContain(`\n${canon}\n`)
+    expect(content(d)).toBe('Megosztás')
+    expect(content(p)).toBe(canon)
+    reply = { status: 503, body: JSON.stringify({ error: 'x', code: 'busy', message: 'Kérd újra ugyanezekkel a fájlokkal.', retry: true }) }
+    const busy = await run(['approval-request', 'dani', 'permission_change', '86400', d, '--payload-file', p])
+    expect(busy.code).toBe(1)
+    expect(busy.stderr).toContain('FAIL: HTTP 503: busy (retry: yes)')
+    expect(busy.stderr).not.toContain('Anchor')
+    expect(content(p)).toBe(canon)
+    // any other failure body: as before, cut at 500
+    reply = { status: 422, body: 'x'.repeat(900) }
+    const other = await run(['approval-request', 'dani', 'permission_change', '86400', d, '--payload-file', p])
+    expect(other.stderr).toContain(`FAIL: HTTP 422: ${'x'.repeat(500)}\n`)
   })
 
   it('every payload verb of the recipes empties it: message-close --result-file, approval-request, memory-update', async () => {
@@ -698,16 +800,18 @@ describe('marveen-api.sh: schedules are read only', () => {
     '        "approval-consume": ["ap-1", "memory_maintenance", "dani"], "skill-propose": ["my-skill", f],',
     '        "kanban-list": [], "schedules-list": [], "memory-get": ["12"], "messages-list": ["dani"], "kanban-create": ["dani", "normal", f],',
     '        "kanban-move": ["c-1", "done"], "kanban-claim": ["c-1", "dani"], "kanban-release": ["c-1", "dani"],',
-    '        "kanban-comment": ["c-1", "dani", f], "kanban-assign": ["c-1", "dani"], "kanban-archive": ["c-1"],',
+    '        "kanban-comment": ["c-1", "dani", f], "kanban-comments": ["c-1"], "kanban-stuck": [], "kanban-assign": ["c-1", "dani"], "kanban-archive": ["c-1"],',
+    '        "task-runs": ["--since", "1700000000"],',
     '        "kanban-done-since": ["1700000000"], "agents-list": [], "vault-login": ["dani", "shop-example-com"], "vault-logins": ["dani"],',
     '        "agent-restart": ["dani"], "federation-directory": [], "daily-log-read": ["dani"], "memory-backfill": [],',
     '        "kanban-project": ["c-1", "Spirit"], "note-add": ["dani", "dani", f], "note-list": [], "note-done": ["n1", "dani"],',
     '        "promise-add": ["dani", "ops-lead", "1893456000", f], "promise-close": ["a1b2c3d4", "dani", "done", f],',
     '        "promise-list": ["dani"],',
     '        "password-reset-request": ["alice"], "tts": ["dani", "123", f],',
+    '        "schedule-propose": ["dani", "t", j],',
     '    }',
     '    verbs = re.findall(r"^ {2}([a-z-]+)(?= |$)", m.USAGE, re.M)',
-    '    built = [[v] + list(m.build_request(v, s[v])[:2]) for v in verbs if v != "message"]',
+    '    built = [[v] + list(m.build_request(v, s[v])[:2]) for v in verbs if v not in ("message", "broadcast")]',
     '    print(json.dumps({"verbs": verbs, "samples": sorted(s), "built": built}))',
     'elif mode == "guard-base":',
     '    m.api_base = lambda: sys.argv[3]',
@@ -741,7 +845,8 @@ describe('marveen-api.sh: schedules are read only', () => {
     expect(r.code, r.stderr).toBe(0)
     const { verbs, samples, built } = JSON.parse(r.stdout) as { verbs: string[]; samples: string[]; built: [string, string, string][] }
     // every verb of the usage has a sample here (a new verb fails until it gets one), and none is left over
-    expect([...verbs.filter((v) => v !== 'message')].sort()).toEqual(samples)
+    // message and broadcast run in marveen-api.sh (agent-msg.sh POSTs /api/messages; broadcast's list is agents-list's GET)
+    expect([...verbs.filter((v) => v !== 'message' && v !== 'broadcast')].sort()).toEqual(samples)
     const writes = built.filter(([, method, path]) => path.split('?')[0]!.startsWith(SCHED) && method !== 'GET')
     expect(writes).toEqual([])
     expect(built.filter(([, , path]) => path.startsWith(SCHED))).toEqual([['schedules-list', 'GET', SCHED]])

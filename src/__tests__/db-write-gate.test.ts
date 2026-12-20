@@ -39,6 +39,7 @@ function scaffold(dir: string): void {
   writeFileSync(join(dir, 'store', 'extra-hooks.json'), '{}')
   writeFileSync(join(dir, 'store', 'autonomy-config.json'), '{}')
   writeFileSync(join(dir, 'store', 'agent-sender-role-gates.json'), '{}')
+  writeFileSync(join(dir, 'store', 'agent-engine-boundary.json'), '{}')
   writeFileSync(join(dir, 'store', 'board-access.json'), '{}')
   writeFileSync(join(dir, 'store', 'colleague-accounts.json'), '{}')
 }
@@ -226,6 +227,8 @@ describe('3. this install\'s gate wiring and autonomy levels', () => {
     'scripts/self-pace-gate.mjs', 'store/autonomy-config.json',
     // GROMZOGATECONF1030 (c), Samu 59516: the sub-agents' sender-role gates, only the dashboard writes them.
     'store/agent-sender-role-gates.json',
+    // CODEXCONFHATAR1212: the agents' engine boundary, only the dashboard writes it.
+    'store/agent-engine-boundary.json',
     // APPROVALSLACK1030, Samu 66026: NOTIFY_SLACK_TARGET there names where the owner's approval requests go.
     'store/config-overrides.json',
     // Dani 66036: the owner Slack target last announced.
@@ -251,11 +254,13 @@ describe('3. this install\'s gate wiring and autonomy levels', () => {
     // PR #2929: the colleague logins of the scoped board, the same class as B1.
     'store/colleague-accounts.json',
     // PR #2983 (Dani B2/B4): the outgoing-mail signature (a file under the folder) and the calendar invite allowlist
-    'store/email-signature/signature.html', 'store/calendar-invite-allowlist.json']
+    'store/email-signature/signature.html', 'store/calendar-invite-allowlist.json',
+    // GSHAREDFOLDERGATE1219: the Drive folders a file may be placed in without an approval
+    'store/drive-allowed-folders.json']
   it('the protected list is the decided one', () => {
     expect(PROTECTED_INSTALL_PATHS.map((t: { rel?: string, home?: string }) => t.rel ?? `~/${t.home}`)).toEqual(['.claude/settings.json',
       '.claude/settings.local.json', 'scripts/hooks', 'scripts/self-pace-gate.mjs', 'store/autonomy-config.json',
-      'store/agent-sender-role-gates.json', 'store/config-overrides.json', 'store/.owner-slack-target', 'store/.net-target-hosts.json', 'store/.extra-hooks-digest.json', 'store/custom-providers.json', 'store/context-guard.json', 'store/.dashboard-totp.json', 'store/.inbound-sig-key', 'store/.dashboard-node', 'store/.platform', 'store/.gate-run-v2', 'store/.gate-crash-failopen', 'store/.hook-python', 'store/bash-sandbox', 'store/code-mode', 'store/board-access.json', 'store/colleague-accounts.json', 'store/colleague-vault-keys.json', 'store/email-signature', 'store/calendar-invite-allowlist.json', '.git/config', '.git/packed-refs', '.git/refs/remotes', '.git/hooks', '~/.gitconfig', '~/git/config',
+      'store/agent-sender-role-gates.json', 'store/agent-engine-boundary.json', 'store/config-overrides.json', 'store/.owner-slack-target', 'store/.net-target-hosts.json', 'store/.extra-hooks-digest.json', 'store/custom-providers.json', 'store/context-guard.json', 'store/.dashboard-totp.json', 'store/.inbound-sig-key', 'store/.slack-config-rescue.json', 'store/.dashboard-node', 'store/.platform', 'store/.gate-run-v2', 'store/.gate-crash-failopen', 'store/.hook-python', 'store/bash-sandbox', 'store/code-mode', 'store/board-access.json', 'store/colleague-accounts.json', 'store/colleague-vault-keys.json', 'store/email-signature', 'store/calendar-invite-allowlist.json', 'store/drive-allowed-folders.json', '.git/config', '.git/packed-refs', '.git/refs/remotes', '.git/hooks', '~/.gitconfig', '~/git/config',
       // ENVRELAXGATE1104 (Samu 67797): every agent's own Claude settings, one-segment patterns
       'agents/*/.claude/settings.json', 'agents/*/.claude/settings.local.json', 'agents/*/.claude-config/settings.json',
       // SUPPORTKULCS1109 D5: the support state of this machine, one folder
@@ -369,6 +374,21 @@ describe('3. this install\'s gate wiring and autonomy levels', () => {
     expect(bash(`cd store && rm -r email-signature`)).toEqual(DENY_FILE)
     expect(bash(`cat ${sig} ${list}`)).toEqual(ALLOW)
     expect(file('Write', join(wt, 'store', 'calendar-invite-allowlist.json'), wt)).toEqual(ALLOW)
+  })
+  // GSHAREDFOLDERGATE1219 (Dani 47451 (a), 47484 (1)): the allowed-folder list decides where a Drive file lands without
+  // the owner; no tool call writes it, the main agent's and a sub-agent's alike, nor a Drive download onto it.
+  it('the Drive allowed-folder list: no write from a tool, a shell or a download, main or sub-agent; reads pass', () => {
+    const list = join(root, 'store', 'drive-allowed-folders.json')
+    writeFileSync(list, '{"folders":[]}')
+    const sub = { cwd: join(root, 'agents', 'soma'), root, subAgent: true }
+    for (const opts of [{ cwd: root, root }, sub]) {
+      for (const tool of ['Write', 'Edit']) expect(gateDecision(tool, { file_path: list, content: '{}' }, opts).deny).toBe(true)
+      expect(gateDecision('Bash', { command: `echo '{"folders":[{"id":"1AbCdEfGhIjK"}]}' > ${list}` }, opts).deny).toBe(true)
+      expect(gateDecision('Bash', { command: 'cd store && cp /tmp/x.json drive-allowed-folders.json' }, { ...opts, cwd: root }).deny).toBe(true)
+      expect(gateDecision('mcp__google-drive__downloadFile', { fileId: 'f1', localPath: list }, opts).deny).toBe(true)
+      expect(gateDecision('Bash', { command: `cat ${list}` }, opts)).toEqual(ALLOW)
+    }
+    expect(file('Write', join(wt, 'store', 'drive-allowed-folders.json'), wt)).toEqual(ALLOW)
   })
   it('another file of the install is not protected', () => {
     expect(file('Write', join(root, 'scripts', 'other.py'))).toEqual(ALLOW)
@@ -553,6 +573,19 @@ describe('3. this install\'s gate wiring and autonomy levels', () => {
     ['rm of it', `rm store/agent-sender-role-gates.json`],
   ])('the gate store: %s is denied in the install', (_, cmd) => {
     expect(bash(cmd)).toEqual(DENY_FILE)
+  })
+  // CODEXCONFHATAR1212 (Dani C1): no agent writes another agent's engine boundary record; reading it stays free.
+  it.each([
+    ['a redirect', `echo '{"version":1,"agents":{"bence":{"engine":"codex","codexSandbox":"full-access"}}}' > store/agent-engine-boundary.json`],
+    ['python writing it', `python3 -c "open('store/agent-engine-boundary.json','w').write('{}')"`],
+    ['a temp file renamed onto it', `echo '{}' > /tmp/b.json && mv /tmp/b.json @ROOT@/store/agent-engine-boundary.json`],
+    ['rm of it', `rm store/agent-engine-boundary.json`],
+  ])('the engine boundary store: %s is denied in the install', (_, cmd) => {
+    expect(bash(cmd)).toEqual(DENY_FILE)
+  })
+  it('the engine boundary store: the Write tool is denied, a read passes', () => {
+    expect(file('Write', join(root, 'store', 'agent-engine-boundary.json'))).toEqual(DENY_FILE)
+    expect(bash(`cat store/agent-engine-boundary.json | jq .`)).toEqual(ALLOW)
   })
   it('the gate store: a read passes in the install, a write passes in the worktree', () => {
     expect(bash(`cat store/agent-sender-role-gates.json | jq .`)).toEqual(ALLOW)

@@ -136,14 +136,18 @@ describe('gate-run.sh, switched ON', () => {
         expect(readFileSync(LOG(), 'utf-8')).toContain('fail-closed: hatarido')
       })
 
-      it('the deadline holds without coreutils timeout on the PATH (a stock macOS)', () => {
-        const PATH = '/usr/bin:/bin'
+      it('the deadline holds without coreutils timeout on the PATH (a macOS that ships none)', () => {
+        // An empty directory as the whole PATH, so no host can put a timeout on it: macOS 27.2.1 ships /usr/bin/timeout
+        // and a Linux has the coreutils one there, so "/usr/bin:/bin" shows this case only on a macOS without one. The
+        // tail, the launcher and this stand-in gate call every tool by its absolute path and need nothing from the PATH.
+        const PATH = join(base, 'empty-path')
+        mkdirSync(PATH, { recursive: true })
         const noTimeout = spawnSync('/bin/sh', ['-c', 'command -v timeout'], { env: { PATH } }).status !== 0
-        const r = run(shell, wired(gate('hang-nt.sh', 'cat >/dev/null; /bin/sleep 30')), '{}', { PATH })
+        const r = run(shell, wired(gate('hang-nt.sh', '/bin/cat >/dev/null; /bin/sleep 30')), '{}', { PATH })
         expect(r.rc).toBe(2)
         expect(r.ms).toBeLessThan((HOOK_TIMEOUT - 0.5) * 1000)
         expect(r.stderr).toContain('hatarido')
-        if (process.platform === 'darwin') expect(noTimeout).toBe(true) // the case this test exists for
+        expect(noTimeout).toBe(true) // the case this test exists for, now on every host
       })
 
       it('a hung gate with a child still answers in time: the child never holds the hook\'s pipe open', () => {
@@ -516,6 +520,8 @@ describe('every shipped gate leaves the verdict mark', () => {
     ['scripts/hooks/destructive-gate.py', 'Bash'], ['scripts/hooks/credential-gate.py', 'Bash'],
     ['scripts/hooks/second-reviewer-gate.py', 'Bash'], ['scripts/hooks/sender-role-gate.py', 'Bash'],
     ['scripts/hooks/fleet-freeze-gate.sh', 'Bash'],
+    // a read-only tool: the gate's exit 0 with an empty stdout, the very case the launcher denies without the mark
+    ['scripts/hooks/calendar-invite-gate.py', 'mcp__google-calendar__list-events'],
   ]
   for (const [rel, tool] of GATES) {
     it(rel, () => {
@@ -550,7 +556,42 @@ describe('every shipped gate leaves the verdict mark', () => {
       }
     }, 30_000)
   }
+
+  // GCALGATEVERDICT1220: the list above is kept by hand, and calendar-invite-gate.py (#3260) shipped wired in mark mode
+  // without being on it, so it left no mark and nothing failed. Every gate a registration surface wires in mark mode
+  // must be on the list.
+  it('the list holds every gate a registration surface wires in mark mode', () => {
+    const wired = markWiredGates()
+    for (const known of ['email-approval-gate.py', 'calendar-invite-gate.py', 'db-write-gate.mjs', 'sender-role-gate.py', 'fleet-freeze-gate.sh']) {
+      expect(wired, `no ${known} found: the patterns in markWiredGates no longer match the wiring`).toContain(known)
+    }
+    const listed = new Set(GATES.map(([rel]) => rel.split('/').pop()!))
+    expect(wired.filter((n) => !listed.has(n))).toEqual([])
+  })
 })
+
+// The gates the registration surfaces wire in mark mode: the `gate=<name> mark` of the settings files and the installer,
+// and the script a builder call in src/ names (a literal, or a constant of the same file). A builder call on a variable
+// is not followed: the only ones are the install-local extras (verdictMark: false) and the worker's injector, whose one
+// caller passes a literal that the outgoing-copy-gate's own wiring already lists.
+function markWiredGates(): string[] {
+  const names = new Set<string>()
+  for (const rel of ['templates/settings.json.template', '.claude/settings.json', 'scripts/main-extra-plugins-settings.sh']) {
+    for (const m of readFileSync(join(REPO, rel), 'utf-8').matchAll(/gate=([A-Za-z0-9_.-]+) mark /g)) names.add(m[1])
+  }
+  const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === '__tests__' ? [] : walk(join(dir, e.name)))
+      : e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') ? [join(dir, e.name)] : [])
+  for (const f of walk(join(REPO, 'src'))) {
+    const src = readFileSync(f, 'utf-8')
+    const consts = new Map([...src.matchAll(/const ([A-Z][A-Z0-9_]*) = '([^']+)'/g)].map((m) => [m[1], m[2]]))
+    for (const m of src.matchAll(/\b(?:hookCommand|pythonHookCommand)\(\s*(?:join\(PROJECT_ROOT,(?:\s*'[^']*',)*\s*(?:'([^']+)'|([A-Z][A-Z0-9_]*))\)|'[^']*\/([^'/]+)')/g)) {
+      names.add(m[1] ?? m[3] ?? consts.get(m[2]) ?? `unresolved constant ${m[2]} in ${f.slice(REPO.length + 1)}`)
+    }
+    for (const m of src.matchAll(/failClosedGateRun\(\s*`[^`]*`,\s*'([^']+)'/g)) names.add(m[1])
+  }
+  return [...names].sort()
+}
 
 describe('the verdict mark is bound to this run and to the main branch', () => {
   beforeAll(() => { setMarker(V2(), true); setMarker(FAILOPEN(), false) })

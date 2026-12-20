@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, chmodSync, openSync, closeSync, statSync } from 'node:fs'
 import { STORE_DIR, DB_FILENAME, ALLOWED_CHAT_ID, OLLAMA_URL, APP_TZ, EMBED_URL, EMBED_API_KEY, EMBED_MODEL, EMBED_DIMS, MAIN_AGENT_ID, KANBAN_LABEL_COLORS } from './config.js'
 import { isSearchStopword } from './memory-search-stopwords.js'
@@ -1168,6 +1168,52 @@ export function initDatabase(dbPathOverride?: string): void {
     ${commentTsGateBody}
   `)
 
+  // Card-existence gate (KANBANCARDEXISTS3211, #3211): kanban_comments and
+  // kanban_card_events carry no foreign key to kanban_cards, so a write with a
+  // truncated or mistyped card_id was STORED, and the row belonged to no card.
+  // The lists agents read print the first 8 characters of the id, and on the
+  // reporting install 35 of 57 cards had a longer id (measured 2026-09-21 in
+  // #3211), so the truncated form was wrong more often than right: the agent
+  // believed its comment was on the card; it was nowhere.
+  //
+  // ABORT, not self-healing, against the habit of the gates above: there is no
+  // row worth keeping. A 300-char title or a TEXT timestamp is real data a
+  // repair can save; a comment on a card that does not exist is not data at
+  // all, and storing it is exactly the failure being gated -- the writer keeps
+  // believing the write landed. The abort message names the likely cause, so
+  // even a raw `sqlite3` writer reads it off the failed command, and an
+  // INSERT OR IGNORE does not soften it either (RAISE(ABORT) inside a trigger
+  // wins over the statement's OR IGNORE -- verified on better-sqlite3).
+  //
+  // BEFORE INSERT, deliberately: the abort fires before the row and before the
+  // AFTER INSERT triggers (the homoglyph journal, the timestamp normaliser),
+  // so an aborted write journals nothing and normalises nothing, and a valid
+  // write is untouched: the gates above still fire on every row that passes
+  // this one (pinned in kanban-card-exists-gate.test.ts).
+  //
+  // No path here can orphan its own rows: deleteKanbanCard removes a card's
+  // comments in the same transaction the card goes in. It keeps the card's
+  // kanban_card_events rows (the audit trail outlives its card), so an honest
+  // export can carry an event whose card the host never had -- the fleet
+  // importer skips those rows instead of aborting the whole restore
+  // (fleet-transfer.ts).
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS kanban_comments_card_exists_gate
+    BEFORE INSERT ON kanban_comments
+    FOR EACH ROW WHEN NOT EXISTS (SELECT 1 FROM kanban_cards WHERE id = NEW.card_id)
+    BEGIN
+      SELECT RAISE(ABORT, 'no kanban card with this id; the comment was not written (truncated or mistyped card_id?)');
+    END
+  `)
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS kanban_card_events_card_exists_gate
+    BEFORE INSERT ON kanban_card_events
+    FOR EACH ROW WHEN NOT EXISTS (SELECT 1 FROM kanban_cards WHERE id = NEW.card_id)
+    BEGIN
+      SELECT RAISE(ABORT, 'no kanban card with this id; the event was not written (truncated or mistyped card_id?)');
+    END
+  `)
+
   // --- Kanban labels (tags) -----------------------------------------------
   // Labels are a separate registry (not hardcoded per-card strings) so the
   // same label can be reused across many cards and recolored in one place.
@@ -1282,8 +1328,10 @@ export function initDatabase(dbPathOverride?: string): void {
   try { db.exec('ALTER TABLE agent_messages ADD COLUMN requeue_skipped_at INTEGER') } catch { /* exists */ }
   // REPLAYNOENVELOPE1114: set (together with requeued_at) only by requeueDeliveredOpenForAgent, when a row that
   // was delivered before is put back to pending after the recipient's session was restarted. The envelope reads it
-  // to say "this is a redelivery". It is the explicit flag on purpose: delivered_at cannot tell, because the pull
-  // path (claimPendingForAgent) overwrites delivered_at before it wraps. NULL for every other row.
+  // to say "this is a redelivery". It is the explicit flag on purpose: delivered_at cannot tell, because every
+  // delivery writes it anew (markMessageDelivered; on the main agent's pull acknowledgeInboxForAgent, after the
+  // wrap). A row reserved again after its lease lapsed is marked on the returned object only (reserveInboxForAgent),
+  // not in this column. NULL for every other row.
   try { db.exec('ALTER TABLE agent_messages ADD COLUMN redelivered_at INTEGER') } catch { /* exists */ }
   // UNBLOCKS925: the one named case besides STOP/urgent that may reach a busy pane. NULL for every older row and for
   // every row whose sender did not ask; the only stored value is 'unblocks' (src/web/unblocks-interrupt.ts). Unlike
@@ -1303,6 +1351,20 @@ export function initDatabase(dbPathOverride?: string): void {
       allowed INTEGER NOT NULL DEFAULT 1
     )
   `)
+  // Inbox delivery leases: a reservation of pending rows for one recipient, keyed by the SHA-256 of a
+  // random receipt the recipient acknowledges with. reserveInboxForAgent writes them, acknowledgeInboxForAgent
+  // consumes them. Only the lease lives here: the message row (payload, status, delivered_at, seen_at) is
+  // written when the acknowledgement arrives, never when the rows are reserved.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS inbox_delivery_leases (
+      message_id INTEGER PRIMARY KEY REFERENCES agent_messages(id) ON DELETE CASCADE,
+      recipient TEXT NOT NULL,
+      receipt_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempt INTEGER NOT NULL DEFAULT 1
+    )
+  `)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_inbox_delivery_leases_recipient ON inbox_delivery_leases(recipient, receipt_hash)`)
 
   // INVARIANT: a row that says 'delivered' must carry a delivered_at.
   //
@@ -1894,6 +1956,16 @@ export function initDatabase(dbPathOverride?: string): void {
   try { db.exec('ALTER TABLE vault_ssh_servers DROP COLUMN key_expires_at') } catch { /* column absent or SQLite pre-3.35 */ }
   try { db.exec('ALTER TABLE vault_ssh_servers ADD COLUMN ssh_key_id TEXT REFERENCES vault_ssh_keys(id)') } catch { /* already exists */ }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_vault_ssh_servers_key ON vault_ssh_servers(ssh_key_id)`)
+  // An optional third field of a web login (a company id, Partslink24): where to type it and a short label. The value
+  // is a vault secret (web-login-<id>.extra), never a column. Added after the table shipped, so ALTER on old installs.
+  try { db.exec('ALTER TABLE vault_web_logins ADD COLUMN extra_selector TEXT') } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE vault_web_logins ADD COLUMN extra_label TEXT') } catch { /* already exists */ }
+  // VAULTSTARTURL1209: an optional start URL that may be on another origin (an OIDC login reached through the app's own
+  // redirect). Only the filler's first navigation uses it; the password is still typed only on the entry's origin.
+  try { db.exec('ALTER TABLE vault_web_logins ADD COLUMN start_url TEXT') } catch { /* already exists */ }
+  // VAULTFALSESUCCESS1211: why the last submitted attempt was not a success (a short code the owner reads on a locked
+  // entry). Never page text, a URL or a value.
+  try { db.exec('ALTER TABLE vault_web_logins ADD COLUMN last_reason TEXT') } catch { /* already exists */ }
 
   // --- Approvals (HITL) ---
   db.exec(`
@@ -2325,6 +2397,22 @@ function migrateTaskRunsFromJson(): void {
     tx(arr)
     try { renameSync(legacyPath, `${legacyPath}.migrated`) } catch { /* fine */ }
   } catch { /* corrupt file, skip */ }
+}
+
+/** How long an inbox reservation (reserveInboxForAgent) holds its rows before they may be reserved again. */
+export const INBOX_DELIVERY_LEASE_SECONDS = 30
+
+/** A reserved inbox: the rows to hand to the recipient now, and the receipt it acknowledges with (null when
+ *  nothing was reserved). The rows stay 'pending' until acknowledgeInboxForAgent. */
+export interface InboxReservation {
+  messages: AgentMessage[]
+  receipt: string | null
+}
+
+const RECEIPT_HASH_RE = /^[0-9a-f]{64}$/
+
+function inboxReceiptHash(receipt: string): string {
+  return createHash('sha256').update(receipt, 'utf8').digest('hex')
 }
 
 export function getDb(): Database.Database {
@@ -3293,6 +3381,39 @@ export function updateMemory(id: number, content: string, category?: string, age
 
 // --- Daily logs ---
 
+/**
+ * The install's calendar day (APP_TZ) as YYYY-MM-DD, for `at` (unix seconds) or
+ * now. en-CA formats that way.
+ */
+export function dailyLogToday(at?: number): string {
+  // Budapest calendar day, not UTC -- otherwise an entry written 00:00-02:00
+  // local time lands on the previous day and the "ma" recall query misses it.
+  const when = at === undefined ? new Date() : new Date(at * 1000)
+  return when.toLocaleDateString('en-CA', { timeZone: APP_TZ })
+}
+
+/**
+ * Validate a backfill date. Returns the date, or an error string.
+ *
+ * Rejecting is the point. The route used to take only `content` and
+ * always stamped today, so a caller passing `date` for a past day got
+ * `{"ok":true}` and an entry filed under the wrong day -- and every later
+ * "is the log missing?" check still reported that day as empty. The content was
+ * there; the measurement looked elsewhere. A silent fallback to today would
+ * reproduce exactly that, so an unusable date is a 400, never a default.
+ */
+export function validateDailyLogDate(date: string): { date: string } | { error: string } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'date must be YYYY-MM-DD' }
+  // Catches 2026-02-31 and friends: Date normalises them to another day, so a
+  // round-trip that changes the string means the date never existed.
+  const parsed = new Date(`${date}T00:00:00Z`)
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    return { error: `not a real date: ${date}` }
+  }
+  if (date > dailyLogToday()) return { error: `date is in the future: ${date}` }
+  return { date }
+}
+
 // Tier of the searchable copy of a log entry: cold, so the hot list (the
 // "what is in flight right now" list) does not fill up with diary lines that
 // would read as open tasks.
@@ -3302,15 +3423,27 @@ const DAILY_LOG_MIRROR_CATEGORY = 'cold'
  * Text and keywords of the memories row that mirrors one daily-log entry:
  * `[Napló ÉÉÉÉ-HH-NN ÓÓ:PP] <text>`. The date is the log row's own date; the
  * clock time is the entry's created_at in the install zone.
+ *
+ * With `backfilled` (an entry the caller filed under an earlier day than the
+ * one it is written on) the label is `[Napló ÉÉÉÉ-HH-NN] <text>`, without a
+ * clock time: the write time belongs to another day, and next to the filed day
+ * it would claim a time the entry was never written at. It is an explicit flag,
+ * not derived from date vs created_at, because older rows can differ there for
+ * other reasons (a UTC-era date, a write across midnight) and their mirrors
+ * carry the clock time.
  */
-export function dailyLogMirrorText(date: string, createdAt: number, text: string): { content: string; keywords: string } {
+export function dailyLogMirrorText(
+  date: string, createdAt: number, text: string, opts: { backfilled?: boolean } = {},
+): { content: string; keywords: string } {
+  const keywords = `napi-naplo, ${date}`
+  if (opts.backfilled === true) return { content: `[Napló ${date}] ${text}`, keywords }
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: APP_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(new Date(createdAt * 1000))
   const get = (t: string) => parts.find(p => p.type === t)?.value ?? '00'
   return {
     content: `[Napló ${date} ${get('hour')}:${get('minute')}] ${text}`,
-    keywords: `napi-naplo, ${date}`,
+    keywords,
   }
 }
 
@@ -3320,21 +3453,28 @@ export function dailyLogMirrorText(date: string, createdAt: number, text: string
  * findable by the memory search the moment this returns (FTS comes from the
  * memories_ai trigger; the embedding follows asynchronously). Any DB error
  * rolls BOTH rows back and throws. Content-filter decisions are the caller's:
- * a refused entry is simply appended with `mirror: false`.
+ * a refused entry is simply appended with `mirror: false`. With `date` the
+ * entry is filed under that day (validated by the caller with
+ * validateDailyLogDate) instead of today. Returns the day it filed under.
+ *
+ * The mirror row's created_at is the write time, also for a backfilled entry,
+ * so the memory search date filter (a created_at range) finds a backfilled
+ * entry under the day it was written; the label and the keyword carry the
+ * filed day.
  */
 export function appendDailyLog(
   agentId: string,
   content: string,
-  opts: { mirror?: boolean } = {},
-): { id: number; memoryId: number | null } {
+  opts: { mirror?: boolean; date?: string } = {},
+): { id: number; memoryId: number | null; date: string } {
   const now = Math.floor(Date.now() / 1000)
-  // Budapest calendar day, not UTC -- otherwise an entry written 00:00-02:00
-  // local time lands on the previous day and the "ma" recall query misses it.
-  // en-CA formats as YYYY-MM-DD.
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: APP_TZ })
-  const mirror = opts.mirror === true ? dailyLogMirrorText(today, now, content) : null
+  // Today is taken from the same `now` as created_at, so an entry written at
+  // midnight cannot be filed under one day and stamped on the next.
+  const day = opts.date ?? dailyLogToday(now)
+  const backfilled = day !== dailyLogToday(now)
+  const mirror = opts.mirror === true ? dailyLogMirrorText(day, now, content, { backfilled }) : null
   const result = db.transaction((): { id: number; memoryId: number | null } => {
-    const info = db.prepare('INSERT INTO daily_logs (agent_id, date, content, created_at) VALUES (?, ?, ?, ?)').run(agentId, today, content, now)
+    const info = db.prepare('INSERT INTO daily_logs (agent_id, date, content, created_at) VALUES (?, ?, ?, ?)').run(agentId, day, content, now)
     const id = Number(info.lastInsertRowid)
     if (!mirror) return { id, memoryId: null }
     const memoryId = insertMemoryRow(agentId, mirror.content, DAILY_LOG_MIRROR_CATEGORY, mirror.keywords, true, 'episodic', now)
@@ -3345,7 +3485,7 @@ export function appendDailyLog(
     memoryCacheInvalidate(agentId)
     scheduleEmbedding(result.memoryId, mirror.content, mirror.keywords)
   }
-  return result
+  return { ...result, date: day }
 }
 
 export interface DailyLogBackfillResult {
@@ -3377,12 +3517,15 @@ function findUnlinkedMirror(
   taken: Set<number>,
   linkTable: boolean,
 ): number | null {
-  const m = dailyLogMirrorText(row.date, row.created_at, row.content)
+  // Either label form: a mirror written by the route for a backfilled entry
+  // has no clock time (see dailyLogMirrorText), every other one has.
+  const clocked = dailyLogMirrorText(row.date, row.created_at, row.content).content
+  const bare = dailyLogMirrorText(row.date, row.created_at, row.content, { backfilled: true }).content
   const cands = handle.prepare(
-    `SELECT id FROM memories WHERE agent_id = ? AND content = ? AND created_at = ?${linkTable
+    `SELECT id FROM memories WHERE agent_id = ? AND content IN (?, ?) AND created_at = ?${linkTable
       ? ' AND NOT EXISTS (SELECT 1 FROM daily_log_memory k WHERE k.memory_id = memories.id)'
       : ''} ORDER BY id`
-  ).all(row.agent_id, m.content, row.created_at) as { id: number }[]
+  ).all(row.agent_id, clocked, bare, row.created_at) as { id: number }[]
   const hit = cands.find(c => !taken.has(c.id))
   return hit ? hit.id : null
 }
@@ -5716,9 +5859,11 @@ export function signedRowOverDelivered(id: number): boolean {
   return r !== undefined && r.delivered > r.allowed
 }
 
-// HMACINBOUND1125: count one delivery of a signed row. markMessageDelivered and closeMessagesWithoutDelivery do it
-// themselves; drain-inbox calls this one after it classified the rows claimPendingForAgent already marked delivered
-// (the claim must not count them, or the classification right after it would read every claimed row as a replay).
+// HMACINBOUND1125: count one delivery of a signed row. markMessageDelivered, closeMessagesWithoutDelivery and
+// acknowledgeInboxForAgent (the drain-inbox ACK) count their own deliveries, so since the reserve/ack drain nothing
+// in src/ calls this one. It stays for a caller of the legacy claimPendingForAgent (no production caller either):
+// such a caller counts each row here AFTER it classified the claimed rows, or the classification would read every
+// claimed row as a replay.
 export function recordSignedDelivery(id: number): void {
   recordSignedDeliveryIfSigned(id)
 }
@@ -6140,9 +6285,11 @@ export function failPendingFederatedMessages(peerId: string | undefined, reason:
 // for an agent, returning the claimed rows. A SINGLE `UPDATE ... WHERE
 // status='pending' RETURNING` (NOT a SELECT-then-UPDATE) so two concurrent
 // drains can never double-claim the same message (-> no ghost double-delivery).
-// Backs the main-agent inbox PULL model: the main agent drains its own inbox at
-// each turn (via the drain-inbox endpoint + UserPromptSubmit hook) instead of
-// the router tmux-injecting into its perpetually-busy channel session.
+// It backed the main-agent inbox PULL model until drain-inbox moved to
+// reserve/ack (reserveInboxForAgent + acknowledgeInboxForAgent): a claim marks
+// the rows delivered before the hook has printed them, so a hook that times out
+// loses them. No production caller since; kept for its tests and as the
+// reference delivery order the reserve reproduces.
 export function claimPendingForAgent(toAgent: string, limit: number): AgentMessage[] {
   const now = Math.floor(Date.now() / 1000)
   const rank = deliveryRankSql()
@@ -6159,6 +6306,94 @@ export function claimPendingForAgent(toAgent: string, limit: number): AgentMessa
   // RETURNING row order is unspecified; restore the delivery order (card ad771121: high first, then
   // FIFO with id as the tiebreaker for same-second inserts). HMACINBOUND1125: untrusted flags neutralized first.
   return withTrustedFlags(rows).sort(compareDeliveryOrder)
+}
+
+// Reserve (NOT claim) up to `limit` pending rows for `toAgent`: the rows stay 'pending' with delivered_at,
+// seen_at and the signed-delivery counter untouched, and a lease per row (inbox_delivery_leases) keeps every
+// other reservation off them for INBOX_DELIVERY_LEASE_SECONDS. The receipt comes back to the caller, only
+// its SHA-256 is stored, and acknowledgeInboxForAgent is what turns a live receipt into the delivery. A pull
+// that dies before acknowledging therefore leaves the rows pending; the lease expires and they come round again
+// with redelivered_at set on the returned object. Replaces the destructive claimPendingForAgent on the main pull
+// path; the lease rows are the only thing this writes.
+export function reserveInboxForAgent(toAgent: string, limit: number): InboxReservation {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new RangeError('limit must be an integer between 1 and 100')
+  const rank = deliveryRankSql()
+  return db.transaction(() => {
+    const nowSeconds = Math.floor(Date.now() / 1000)
+    // (a) leases left behind by a row that is gone or no longer pending are worth nothing.
+    db.prepare(
+      `DELETE FROM inbox_delivery_leases
+         WHERE NOT EXISTS (SELECT 1 FROM agent_messages m WHERE m.id = inbox_delivery_leases.message_id AND m.status = 'pending')`,
+    ).run()
+    // (b) pending rows of this recipient that no live lease holds, in the delivery order of the legacy claim.
+    const rows = db.prepare(
+      `SELECT id, from_agent, to_agent, content, status, result, created_at, delivered_at, seen_at, completed_at, priority, urgent, stop_authorized, redelivered_at, affects_current_work, inbound_sig
+         FROM agent_messages m
+        WHERE m.to_agent = ? AND m.status = 'pending'
+          AND NOT EXISTS (
+            SELECT 1 FROM inbox_delivery_leases l
+             WHERE l.message_id = m.id AND l.expires_at > ? AND l.expires_at <= ?
+          )
+        ORDER BY ${rank.sql} DESC, m.created_at ASC, m.id ASC
+        LIMIT ?`,
+    ).all(toAgent, nowSeconds, nowSeconds + INBOX_DELIVERY_LEASE_SECONDS, ...rank.params, limit) as AgentMessage[]
+    // (c) nothing to reserve: no receipt, no lease written.
+    if (rows.length === 0) return { messages: [], receipt: null }
+    // (d) the receipt itself is never stored, only its hash.
+    const receipt = randomBytes(32).toString('hex')
+    const receiptHash = inboxReceiptHash(receipt)
+    const upsert = db.prepare(
+      `INSERT INTO inbox_delivery_leases (message_id, recipient, receipt_hash, expires_at, attempt)
+       VALUES (?, ?, ?, ?, 1)
+       ON CONFLICT(message_id) DO UPDATE SET attempt = attempt + 1, receipt_hash = excluded.receipt_hash,
+         expires_at = excluded.expires_at`,
+    )
+    for (const m of rows) upsert.run(m.id, toAgent, receiptHash, nowSeconds + INBOX_DELIVERY_LEASE_SECONDS)
+    const attempts = new Map(
+      (db.prepare(
+        `SELECT message_id, attempt FROM inbox_delivery_leases
+          WHERE recipient = ? AND receipt_hash = ? AND expires_at > ?`,
+      ).all(toAgent, receiptHash, nowSeconds) as { message_id: number; attempt: number }[]).map((l) => [l.message_id, l.attempt]),
+    )
+    // SQL ranked the rows already, but the order is restored like the legacy claim does it (trusted flags first).
+    const messages = withTrustedFlags(rows).sort(compareDeliveryOrder).map((m) =>
+      // A row reserved again after its previous lease lapsed: the freshness marker, on the returned object only
+      // (the stored redelivered_at stays what it was, and the signed fields are not touched).
+      (attempts.get(m.id) ?? 1) >= 2 ? { ...m, redelivered_at: nowSeconds } : m,
+    )
+    return { messages, receipt }
+  })()
+}
+
+// Acknowledge a reservation: every row of this recipient that the receipt currently holds (live lease, row still
+// 'pending') is delivered exactly as the legacy claim delivered it -- status 'delivered', delivered_at and
+// seen_at, one signed-delivery count -- and its lease is removed. Returns how many rows that was. An unknown,
+// repeated, superseded or expired receipt, or one that belongs to another recipient, returns 0 and writes
+// nothing. The receipt is an opaque secret: it is never logged, here or by the hash.
+export function acknowledgeInboxForAgent(toAgent: string, receipt: string): number {
+  if (!RECEIPT_HASH_RE.test(receipt)) return 0
+  return db.transaction(() => {
+    const nowSeconds = Math.floor(Date.now() / 1000)
+    const ids = db.prepare(
+      `SELECT l.message_id FROM inbox_delivery_leases l
+         JOIN agent_messages m ON m.id = l.message_id
+        WHERE l.recipient = ? AND l.receipt_hash = ? AND l.expires_at > ?
+          AND m.status = 'pending' AND m.to_agent = ?
+        ORDER BY m.id ASC`,
+    ).all(toAgent, inboxReceiptHash(receipt), nowSeconds, toAgent) as { message_id: number }[]
+    let delivered = 0
+    for (const { message_id } of ids) {
+      // The pending guard keeps a row closed meanwhile (done / failed) as it was closed.
+      const ok = db.prepare(
+        "UPDATE agent_messages SET status = 'delivered', delivered_at = ?, seen_at = COALESCE(seen_at, ?) WHERE id = ? AND status = 'pending' AND to_agent = ?",
+      ).run(nowSeconds, nowSeconds, message_id, toAgent).changes > 0
+      if (!ok) continue
+      recordSignedDeliveryIfSigned(message_id)
+      db.prepare('DELETE FROM inbox_delivery_leases WHERE message_id = ?').run(message_id)
+      delivered++
+    }
+    return delivered
+  })()
 }
 
 export function markMessageDone(id: number, result?: string): boolean {
@@ -6425,8 +6660,9 @@ export function closeOutboundByFederatedReceipt(id: number, peerId: string, stat
 // a still-pending row. The unguarded markMessageFailed above would also
 // "succeed" on a row a concurrent disable/removal purge already failed
 // (result/completed_at change -> changes>0), producing a spurious second
-// notice. The drain-inbox path deliberately keeps the unguarded variant (it
-// fails an already-delivered row).
+// notice. The drain-inbox path calls the unguarded markMessageFailed for a
+// reserved row whose from_agent cannot be framed; a reservation does not change
+// the status, so that row is still 'pending' and is failed like any pending row.
 export function markPendingFederatedFailed(id: number, error: string): boolean {
   const now = Math.floor(Date.now() / 1000)
   return db.prepare("UPDATE agent_messages SET status = 'failed', result = ?, completed_at = ? WHERE id = ? AND status = 'pending'").run(error, now, id).changes > 0
@@ -6581,9 +6817,14 @@ export function getDispatchedPendingStats(
 }
 
 /**
- * True when the agent's last inbound channel message has no later outbound
- * (unanswered question). Used by the context-restart gate.
+ * A Telegram group or supergroup chat_id (a negative integer) in SQL. Such a
+ * message owes no reply (FORCEDREPLY1209), so it is never the open question,
+ * and it must not hide an earlier private one: the selection below skips it.
+ * scripts/hooks/ledger_lib.py GROUP_CHAT_SQL carries this exact string (a test
+ * pins the two), and the hooks' reply guard, live drain and replay use it.
  */
+export const GROUP_CHAT_SQL = "(chat_id GLOB '-[0-9]*' AND substr(chat_id, 2) NOT GLOB '*[^0-9]*')"
+
 /**
  * The message id of the newest inbound that has no outbound after it, or null
  * when nothing is open. Same rule as hasOpenInboundQuestion, but it hands back
@@ -6593,11 +6834,14 @@ export function getDispatchedPendingStats(
  * Returns '' for an open question whose row carries no message id: the caller
  * cannot match that against a marker, and the safe reading of "unknown" is
  * that the agent has not seen it.
+ *
+ * A Telegram group message is skipped (GROUP_CHAT_SQL): the drain never
+ * surfaces one, so counting it would hold the /clear gate shut until a reply.
  */
 export function openInboundQuestionMessageId(agentId: string): string | null {
   const row = db.prepare(
     `SELECT id, created_at, message_id FROM conversation_log
-       WHERE agent_id = ? AND direction = 'in'
+       WHERE agent_id = ? AND direction = 'in' AND NOT ${GROUP_CHAT_SQL}
        ORDER BY created_at DESC, id DESC LIMIT 1`,
   ).get(agentId) as { id: number; created_at: number; message_id: string | null } | undefined
   if (!row) return null
@@ -6611,10 +6855,15 @@ export function openInboundQuestionMessageId(agentId: string): string | null {
   return row.message_id == null ? '' : String(row.message_id)
 }
 
+/**
+ * True when the agent's last inbound channel message has no later outbound
+ * (unanswered question). Used by the restart gates. A Telegram group message
+ * is skipped, as in openInboundQuestionMessageId.
+ */
 export function hasOpenInboundQuestion(agentId: string): boolean {
   const row = db.prepare(
     `SELECT id, created_at FROM conversation_log
-       WHERE agent_id = ? AND direction = 'in'
+       WHERE agent_id = ? AND direction = 'in' AND NOT ${GROUP_CHAT_SQL}
        ORDER BY created_at DESC, id DESC LIMIT 1`,
   ).get(agentId) as { id: number; created_at: number } | undefined
   if (!row) return false
@@ -6900,6 +7149,44 @@ export function listTaskRunHistory(name: string, limit: number): TaskRunHistoryE
       duration_ms: completedAt != null ? completedAt - row.ts : null,
     }
   })
+}
+
+/** One task_runs row as GET /api/task-runs returns it (ts and completed_at in ms, as stored). */
+export interface TaskRunWindowEntry {
+  ts: number
+  name: string
+  status: string
+  agent: string
+  completed_at: number | null
+  outcome: string | null
+}
+
+// TASKRUNSWINDOW1214: every task's runs inside a time window, oldest first. The
+// per-task history above answers "the last 10 runs of X"; a round that reports on
+// a whole day (which rounds ran, which were skipped) needs every task at once, and
+// the last 10 of a 2-minute task with a preCheck are all 'skipped-precheck' rows
+// within twenty minutes. Without this the only way to answer was opening the
+// database directly, which a round cannot rely on (the sqlite3 CLI is absent on a
+// stock Linux, and the db-write gate refuses it). The caller gets limit rows and
+// `truncated` when there were more, never a silently short window.
+export function listTaskRunsInWindow(
+  sinceMs: number, untilMs: number | null, name: string | null, limit: number,
+): { runs: TaskRunWindowEntry[]; truncated: boolean } {
+  const where = ['ts >= ?']
+  const params: (number | string)[] = [sinceMs]
+  if (untilMs !== null) { where.push('ts < ?'); params.push(untilMs) }
+  if (name !== null) { where.push('name = ?'); params.push(name) }
+  const rows = db.prepare(
+    `SELECT ts, name, status, agent, completed_at, outcome FROM task_runs WHERE ${where.join(' AND ')} ORDER BY ts ASC, id ASC LIMIT ?`
+  ).all(...params, limit + 1) as TaskRunWindowEntry[]
+  const truncated = rows.length > limit
+  return {
+    runs: (truncated ? rows.slice(0, limit) : rows).map(r => ({
+      ts: r.ts, name: r.name, status: r.status, agent: r.agent,
+      completed_at: r.completed_at ?? null, outcome: r.outcome ?? null,
+    })),
+    truncated,
+  }
 }
 
 // Runs that actually happened, counted once each: only the statuses that OPEN
@@ -8834,6 +9121,25 @@ export function resolveApproval(id: string, status: 'approved' | 'rejected' | 't
   `).run(status, now, resolvedBy, telegramMessageId ?? null, id).changes > 0
 }
 
+/**
+ * Tell the agent that must act on a decided request (for_agent, else the filer) that the decision exists: an agent
+ * that never polls would otherwise learn of it after the consume window (resolved_at + the default window) has run out.
+ * Best effort: a failed message never undoes or fails the decision.
+ */
+export function pushApprovalDecision(a: Approval | undefined): void {
+  if (!a || (a.status !== 'approved' && a.status !== 'rejected')) return
+  // The line goes out as from_agent='system', so no caller-written text may ride in it: the category (filer-chosen) and the
+  // recipient (self-declared agent_id) are pushed only in the shape routes/approvals.ts isCategoryKey / isForAgentName accept
+  // (copied here: db.ts cannot import a route). A row that fails either check is decided but not pushed.
+  const to = a.for_agent ?? a.agent_id
+  if (!/^[a-z][a-z0-9_]{0,63}$/.test(a.category) || !/^[A-Za-z0-9_-]{1,64}$/.test(to)) return
+  const parts = [`[APPROVAL_DECISION] id=${a.id}`, `category=${a.category}`, `status=${a.status}`, `resolved_at=${a.resolved_at}`]
+  if (a.status === 'approved' && a.resolved_at != null) parts.push(`consume_window_ends=${a.resolved_at + CATEGORY_CONSUME_DEFAULT_WINDOW_S}`)
+  try { createAgentMessage('system', to, parts.join(' ')) } catch (err) {
+    logger.warn({ err: err instanceof Error ? err.message : String(err), approvalId: a.id }, 'approval decision push failed; the decision stands')
+  }
+}
+
 // AGENTCREATEPR1-1119: the channel-independent decision core. A channel adapter (Slack, the Teams card, later more)
 // verifies on its own who decided, where and on which message, without any agent in the chain; the core then records
 // the decision with the same rules for every channel. The adapters keep their own decision rows (approval_slack_posts,
@@ -8916,6 +9222,7 @@ function runApprovalConsumer(approvalId: string): void {
   // would commit or roll back with the caller's, and a consumer that creates something must not.
   if (db.inTransaction) throw new Error('approval consumer called inside a transaction; it runs after the commit')
   const approval = getApproval(approvalId)
+  pushApprovalDecision(approval)
   if (approval?.status === 'rejected') {
     const hook = approvalRejectionHooks.get(approval.category)
     if (!hook) return
@@ -9060,17 +9367,27 @@ export function decideApprovalFromSlack(p: {
 
 // AGENTCREATEPR3-1119: the Gromzo approval rows (see the table's comment).
 /** category: the approval's category, joined from approvals (VOICEACTION1204; null when the approval row is gone). */
-export interface ApprovalGromzoPost { approval_id: string; mxd_hash: string; spec_hash: string; state: string; posted_at: number; updated_at: number | null; note: string | null; category?: string | null }
+export interface ApprovalGromzoPost { approval_id: string; mxd_hash: string; spec_hash: string; state: string; posted_at: number; updated_at: number | null; note: string | null; category?: string | null; timeout_at?: number | null; approval_status?: string | null; approval_resolved_by?: string | null }
 export function recordApprovalGromzoPost(approvalId: string, mxdHash: string, specHash: string): boolean {
   return db.prepare('INSERT OR IGNORE INTO approval_gromzo_posts (approval_id, mxd_hash, spec_hash, state, posted_at) VALUES (?, ?, ?, ?, ?)')
     .run(approvalId, mxdHash, specHash, 'pending', Math.floor(Date.now() / 1000)).changes > 0
 }
-/** The rows waiting for the owner's answer, their approval still pending. */
+/** GDECSTALECORE1218: how long a row whose request expired is still read (mxd keeps an unanswered row at most 7 days,
+ *  KEEP_OPEN_S, plus a day for its "expired" result): an answer that came in after the request's time is read and
+ *  never spent (Samu 45733 3). */
+export const GROMZO_EXPIRED_WATCH_S = 8 * 24 * 3600
+/** The rows waiting for the owner's answer: their approval still pending, or timed out within GROMZO_EXPIRED_WATCH_S
+ *  (with timeout_at and the approval's status, so the watcher can tell the two apart: a request PATCHed to timeout
+ *  before its timeout_at is expired too, Dani 6421956631; the live ones first). GROMZOWITHDRAW1220: a request decided
+ *  outside Gromzo (approved or rejected) is read in the same window, so an answer on its card is never spent and said
+ *  once; resolved_by tells the watcher why a request closed. */
 export function pendingApprovalGromzoPosts(limit = 50): ApprovalGromzoPost[] {
+  const now = Math.floor(Date.now() / 1000)
   return db.prepare(`
-    SELECT g.*, a.category AS category FROM approval_gromzo_posts g JOIN approvals a ON a.id = g.approval_id
-    WHERE g.state = 'pending' AND a.status = 'pending' ORDER BY g.posted_at ASC LIMIT ?
-  `).all(limit) as ApprovalGromzoPost[]
+    SELECT g.*, a.category AS category, a.timeout_at AS timeout_at, a.status AS approval_status, a.resolved_by AS approval_resolved_by FROM approval_gromzo_posts g JOIN approvals a ON a.id = g.approval_id
+    WHERE g.state = 'pending' AND (a.status = 'pending' OR (a.status IN ('timeout', 'approved', 'rejected') AND a.timeout_at > ?))
+    ORDER BY (a.status = 'pending') DESC, g.posted_at ASC LIMIT ?
+  `).all(now - GROMZO_EXPIRED_WATCH_S, limit) as ApprovalGromzoPost[]
 }
 /** Rows a stopped server left between mxd's consume and the commit (swept at the watcher's start). */
 export function consumingApprovalGromzoPosts(): ApprovalGromzoPost[] {
@@ -9272,9 +9589,12 @@ export function listApprovals(opts: {
   category?: string
   status?: string
   limit?: number
+  /** Only rows this agent filed or was granted (for_agent); in the SQL, so the limit counts visible rows only. */
+  visible_to?: string
 }): Approval[] {
   const conditions: string[] = []
   const params: unknown[] = []
+  if (opts.visible_to) { conditions.push('(agent_id = ? OR for_agent = ?)'); params.push(opts.visible_to, opts.visible_to) }
   if (opts.agent_id) { conditions.push('agent_id = ?'); params.push(opts.agent_id) }
   if (opts.category) { conditions.push('category = ?'); params.push(opts.category) }
   if (opts.status) { conditions.push('status = ?'); params.push(opts.status) }
@@ -9380,7 +9700,10 @@ export const CATEGORY_CONSUME_MAX_WINDOW_S = 24 * 3600
 // category in a generic call. schedule_change: its consumer applies the
 // proposal (schedule-change-approval.ts); the filing agent must not burn it.
 // voice_action: its consumer delivers the approved text (voice-action-approval.ts), the same way.
-export const SERVER_CONSUMED_CATEGORIES: readonly string[] = ['email_send', 'data_delete', 'schedule_change', 'voice_action']
+// calendar_invite: scripts/hooks/calendar-invite-gate.py consumes it at the tool call.
+// permission_change is NOT listed on purpose: the Slack app-scopes route consumes it through consumeCategoryApproval
+// (routes/slack-app-scopes.ts), so listing it would refuse that consumer; its rows are anchor-bound (content_hash).
+export const SERVER_CONSUMED_CATEGORIES: readonly string[] = ['email_send', 'data_delete', 'schedule_change', 'voice_action', 'calendar_invite']
 
 // Categories that are a STANDING decision, not a one-off permission: the owner's
 // LAST resolved decision on the anchor wins, and a later rejection revokes it

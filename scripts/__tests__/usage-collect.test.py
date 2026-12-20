@@ -1234,6 +1234,141 @@ class TestSetupTokenInstall(unittest.TestCase):
         self.assertTrue(result["auth_error"].startswith("HTTP 403 (env_file token): not available on this auth mode"), result["auth_error"])
 
 
+class TestExpiredKeychainLogin(unittest.TestCase):
+    """KEYCHAINEXPIRY1219, measured 2026-12-19 on macOS: the Keychain held the owner's own interactive login with an
+    expiresAt already past. _read_keychain_token() handed it out anyway, the usage call spent a 401 on it, and the
+    rate-limit header probe ran with the same dead token, so the setup-token never got a try and the quota gate saw
+    only the estimate. No network, no node, no real Keychain: subprocess.run and the token readers are stand-ins."""
+
+    def _keychain(self, oauth):
+        payload = json.dumps({"claudeAiOauth": oauth})
+        with patch.object(uc.sys, "platform", "darwin"), \
+             patch.object(uc.subprocess, "run", return_value=MagicMock(returncode=0, stdout=payload)):
+            return uc._read_keychain_token()
+
+    def test_expired_keychain_login_is_skipped(self):
+        past_ms = int((datetime.now(timezone.utc) - timedelta(minutes=30)).timestamp() * 1000)
+        self.assertIsNone(self._keychain({"accessToken": "kc-tok", "expiresAt": past_ms}))
+
+    def test_unexpired_keychain_login_is_used(self):
+        future_ms = int((datetime.now(timezone.utc) + timedelta(hours=2)).timestamp() * 1000)
+        self.assertEqual(self._keychain({"accessToken": "kc-tok", "expiresAt": future_ms}), "kc-tok")
+
+    def test_keychain_login_without_expiry_is_not_judged(self):
+        self.assertEqual(self._keychain({"accessToken": "kc-tok"}), "kc-tok")
+
+    # The header probe: a 401 refuses that source, the next one gets one try, the setup-token file comes last.
+
+    def _probe(self, tokens, answers, setup_token="setup-tok"):
+        """tokens: source -> token, in _read_claude_token's order; answers: token -> the entry's JSON reply."""
+        calls = []
+
+        def read_token(skip=()):
+            for name, tok in tokens.items():
+                if name not in skip:
+                    return tok, name
+            return None, None
+
+        def run(argv, **kw):
+            tok = kw["env"]["CLAUDE_RATELIMIT_TOKEN"]
+            calls.append(tok)
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(answers[tok]) + "\n", stderr="")
+
+        real_isfile = os.path.isfile
+        with patch.object(uc, "_read_claude_token", side_effect=read_token), \
+             patch.object(uc, "_read_setup_token", return_value=setup_token), \
+             patch.object(uc.os.path, "isfile", side_effect=lambda p: p == uc.RATELIMIT_ENTRY or real_isfile(p)), \
+             patch.object(uc.subprocess, "run", side_effect=run):
+            windows, err = uc._collect_claude_ratelimit_headers()
+        return windows, err, calls
+
+    OK = {"ok": True, "windows": {"five_hour": {"used_percent": 7.0}}}
+    DEAD = {"ok": False, "reason": "invalid_token (HTTP 401)"}
+
+    def test_a_401_falls_through_to_the_setup_token_file(self):
+        windows, err, calls = self._probe({"keychain": "kc-tok"}, {"kc-tok": self.DEAD, "setup-tok": self.OK})
+        self.assertEqual(calls, ["kc-tok", "setup-tok"])
+        self.assertEqual(windows, self.OK["windows"])
+        self.assertIsNone(err)
+
+    def test_a_401_falls_through_to_the_next_source_first(self):
+        windows, _, calls = self._probe({"keychain": "kc-tok", "env_file": "env-tok"},
+                                        {"kc-tok": self.DEAD, "env-tok": self.OK, "setup-tok": self.OK})
+        self.assertEqual(calls, ["kc-tok", "env-tok"])
+        self.assertEqual(windows, self.OK["windows"])
+
+    def test_the_same_token_is_not_probed_twice(self):
+        # The .env token and the setup-token file usually hold the same value: one 401 is enough.
+        windows, err, calls = self._probe({"env_file": "setup-tok"}, {"setup-tok": self.DEAD})
+        self.assertEqual(calls, ["setup-tok"])
+        self.assertIsNone(windows)
+        self.assertEqual(err, "invalid_token (HTTP 401) (env_file token)")
+
+    def test_every_source_401_names_them_all(self):
+        windows, err, calls = self._probe({"keychain": "kc-tok"}, {"kc-tok": self.DEAD, "setup-tok": self.DEAD})
+        self.assertEqual(calls, ["kc-tok", "setup-tok"])
+        self.assertIsNone(windows)
+        self.assertEqual(err, "invalid_token (HTTP 401) (keychain token); invalid_token (HTTP 401) (setup_token_file token)")
+
+    def test_other_failures_do_not_fall_through(self):
+        # A 429 or the rotation skip is an answer about the account, not the token: no second probe.
+        for reply in ({"ok": False, "reason": "rate_limited (HTTP 429)"},
+                      {"ok": False, "reason": "plan rotation in effect: the host login may not be the active plan"}):
+            windows, err, calls = self._probe({"keychain": "kc-tok"}, {"kc-tok": reply, "setup-tok": self.OK})
+            self.assertEqual(calls, ["kc-tok"])
+            self.assertIsNone(windows)
+            self.assertEqual(err, f"{reply['reason']} (keychain token)")
+
+    def test_no_token_anywhere(self):
+        windows, err, calls = self._probe({}, {}, setup_token=None)
+        self.assertEqual((windows, err, calls), (None, "no oauth token available", []))
+
+    def test_measured_case_end_to_end(self):
+        """The 2026-12-19 state: darwin, no credentials file, an expired Keychain login, the setup-token in .env. The
+        dead login is never sent; the usage call gets the setup-token (403 by design), the header probe reads it."""
+        tmp = tempfile.mkdtemp(prefix="kcexp-")
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        env = os.path.join(tmp, ".env")
+        with open(env, "w") as f:
+            f.write("CLAUDE_CODE_OAUTH_TOKEN=setup-tok\n")
+        entry = os.path.join(tmp, "entry.js")
+        with open(entry, "w") as f:
+            f.write("//")
+        past_ms = int((datetime.now(timezone.utc) - timedelta(minutes=30)).timestamp() * 1000)
+        keychain = json.dumps({"claudeAiOauth": {"accessToken": "dead-tok", "expiresAt": past_ms}})
+        calls = []
+
+        def urlopen(req, timeout=10):
+            tok = req.headers["Authorization"].split(" ", 1)[1]
+            calls.append(("usage", tok))
+            raise urllib.error.HTTPError(req.full_url, 401 if tok == "dead-tok" else 403, "x", {}, None)
+
+        def run(argv, **kw):
+            if argv[:1] == ["security"]:
+                return subprocess.CompletedProcess(argv, 0, stdout=keychain, stderr="")
+            if argv[:1] == ["claude"]:
+                return subprocess.CompletedProcess(argv, 0, stdout="2.1.0 (Claude Code)\n", stderr="")
+            tok = kw["env"]["CLAUDE_RATELIMIT_TOKEN"]
+            calls.append(("headers", tok))
+            out = self.OK if tok == "setup-tok" else self.DEAD
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(out) + "\n", stderr="")
+
+        missing = os.path.join(tmp, "no-credentials.json")
+        real_expanduser = os.path.expanduser
+        with patch.object(uc.sys, "platform", "darwin"), \
+             patch.object(uc.os.path, "expanduser", side_effect=lambda p: missing if p.endswith(".credentials.json") else real_expanduser(p)), \
+             patch.object(uc, "ENV_PATH", env), \
+             patch.object(uc, "SETUP_TOKEN_PATH", os.path.join(tmp, "no-setup-token")), \
+             patch.object(uc, "RATELIMIT_ENTRY", entry), \
+             patch.object(uc, "_read_claude_statusline", return_value=(None, None)), \
+             patch("urllib.request.urlopen", side_effect=urlopen), \
+             patch.object(uc.subprocess, "run", side_effect=run):
+            result = uc.collect_claude()
+        self.assertEqual(calls, [("usage", "setup-tok"), ("headers", "setup-tok")])
+        self.assertEqual(result["source"], "ratelimit_headers")
+        self.assertEqual(result["windows"], self.OK["windows"])
+
+
 class TestCodexSnapshotFreshness(unittest.TestCase):
     """USAGE401DIAG910 (c): the Codex numbers come from a rollout file on disk,
     which can be hours or months old. collect_codex() must capture the event's
@@ -1368,6 +1503,434 @@ class TestInstallZone(unittest.TestCase):
                 if "/zoneinfo/" not in os.path.realpath("/etc/localtime"):
                     self.skipTest("host has no named zone to fall back to")
                 self.assertIsInstance(uc._local_tz(), ZoneInfo)
+
+
+# --------------------------------------------------------------------------
+# Transcript estimate: mtime pre-filter, newest-first order, run budget
+# --------------------------------------------------------------------------
+
+def _usage(total):
+    """A usage block whose four TOKEN_FIELDS add up to total (total >= 3)."""
+    return {"input_tokens": total - 3, "output_tokens": 1,
+            "cache_creation_input_tokens": 1, "cache_read_input_tokens": 1}
+
+
+def _assistant_line(ts, model="claude-sonnet-test", usage=None, typ="assistant"):
+    """One transcript line in the compact form the estimate's cheap substring
+    pre-filter looks for ('"type":"assistant"', no space after the colon)."""
+    obj = {"type": typ,
+           "timestamp": ts.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
+           "message": {"model": model, "usage": usage if usage is not None else _usage(10)}}
+    return json.dumps(obj, separators=(",", ":"))
+
+
+class _Clock:
+    """Stands in for the time module inside the estimate: every monotonic()
+    call returns the next integer (1.0, 2.0, ...), so a deadline of N expires
+    exactly at the N-th check."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def monotonic(self):
+        self.calls += 1
+        return float(self.calls)
+
+
+class _EstimateTestBase(unittest.TestCase):
+    """Temp transcript root laid out as <root>/<project>/<name>.jsonl. Every
+    test passes its own glob patterns; the real roots are never globbed."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = tmp.name
+        self.root = os.path.join(self.base, "projects")
+        os.makedirs(self.root)
+        guard = patch.object(uc, "_claude_transcript_globs",
+                             side_effect=AssertionError("a test must not glob the real transcript roots"))
+        guard.start()
+        self.addCleanup(guard.stop)
+        self.now = datetime.now(timezone.utc)
+
+    def pattern(self, root=None):
+        return [os.path.join(root or self.root, "*", "*.jsonl")]
+
+    def write(self, name, lines, mtime=None, project="proj", root=None):
+        folder = os.path.join(root or self.root, project)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name + ".jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            for line in lines:
+                f.write(line + "\n")
+        if mtime is not None:
+            os.utime(path, (mtime, mtime))
+        return path
+
+    def estimate(self, patterns=None, **kw):
+        kw.setdefault("deadline", None)
+        return uc._collect_claude_estimate(patterns or self.pattern(), **kw)
+
+    def spy_open(self):
+        """Patch the module's open() to record every path it opens."""
+        opened = []
+        real_open = open
+
+        def fake_open(path, *args, **kwargs):
+            opened.append(os.path.realpath(path))
+            return real_open(path, *args, **kwargs)
+
+        return patch.object(uc, "open", create=True, side_effect=fake_open), opened
+
+    def seven_day_cutoff_ts(self):
+        return (self.now - timedelta(days=7)).timestamp()
+
+
+class TestEstimateWindowSums(_EstimateTestBase):
+    """Files inside the window are summed exactly as before the mtime
+    pre-filter and the run budget were added."""
+
+    def test_sums_and_ignored_lines(self):
+        n = self.now
+        zero = {k: 0 for k in uc.TOKEN_FIELDS}
+        self.write("a", [
+            _assistant_line(n - timedelta(hours=1), "claude-opus-test", _usage(1000)),    # 5h, 7d, opus
+            _assistant_line(n - timedelta(hours=2), "claude-sonnet-test", _usage(200)),   # 5h, 7d
+            _assistant_line(n - timedelta(days=2), "claude-opus-test", _usage(30)),       # 7d, opus
+            _assistant_line(n - timedelta(days=8), "claude-opus-test", _usage(50000)),    # older than 7 days
+            _assistant_line(n - timedelta(hours=1), "other-model", _usage(70000)),        # not a claude model
+            _assistant_line(n - timedelta(hours=1), "<synthetic>", _usage(80000)),        # not a claude model
+            _assistant_line(n - timedelta(hours=1), "claude-opus-test", zero),            # zero usage
+            '{"type":"assistant","timestamp":"broken',                                    # broken JSON
+            _assistant_line(n - timedelta(hours=1), "claude-opus-test", _usage(90000), typ="user"),
+        ])
+        self.write("b", [_assistant_line(n - timedelta(hours=4), "claude-sonnet-test", _usage(5))],
+                   project="other-proj")
+        r = self.estimate()
+        self.assertEqual(r["five_hour_est_tokens"], 1000 + 200 + 5)
+        self.assertEqual(r["seven_day_est_tokens"], 1000 + 200 + 30 + 5)
+        self.assertEqual(r["seven_day_opus_est_tokens"], 1000 + 30)
+        self.assertEqual(r["files_scanned"], 2)
+        self.assertEqual(r["files_skipped_old"], 0)
+        self.assertNotIn("estimate_partial", r)
+        self.assertNotIn("files_unread", r)
+
+    def test_empty_root_gives_zeros(self):
+        r = self.estimate()
+        self.assertEqual(r, {"five_hour_est_tokens": 0, "seven_day_est_tokens": 0,
+                             "seven_day_opus_est_tokens": 0, "files_scanned": 0,
+                             "files_skipped_old": 0})
+
+
+class TestEstimateSkipsOldFiles(_EstimateTestBase):
+    """A transcript last written before the 7-day cutoff (minus the slack) is
+    never opened; it is counted in files_skipped_old, not in files_scanned."""
+
+    def test_old_files_are_not_opened(self):
+        n = self.now
+        fresh_line = _assistant_line(n - timedelta(hours=1), "claude-opus-test", _usage(100))
+        # In-window lines inside old files: if a file were read, they would count.
+        self.write("old8", [_assistant_line(n - timedelta(hours=1), "claude-opus-test", _usage(5000))],
+                   mtime=(n - timedelta(days=8)).timestamp())
+        self.write("old30", [_assistant_line(n - timedelta(hours=1), "claude-opus-test", _usage(60000))],
+                   mtime=(n - timedelta(days=30)).timestamp(), project="p2")
+        fresh = self.write("fresh", [fresh_line])
+        spy, opened = self.spy_open()
+        with spy:
+            r = self.estimate()
+        self.assertEqual(opened, [os.path.realpath(fresh)])
+        self.assertEqual(r["files_skipped_old"], 2)
+        self.assertEqual(r["files_scanned"], 1)
+        self.assertEqual(r["five_hour_est_tokens"], 100)
+        self.assertEqual(r["seven_day_est_tokens"], 100)
+        self.assertEqual(r["seven_day_opus_est_tokens"], 100)
+
+    def test_file_inside_the_slack_is_read(self):
+        mtime = self.seven_day_cutoff_ts() - uc.ESTIMATE_MTIME_SLACK_SEC / 2
+        self.write("edge", [_assistant_line(self.now - timedelta(hours=1), usage=_usage(77))], mtime=mtime)
+        r = self.estimate()
+        self.assertEqual(r["files_scanned"], 1)
+        self.assertEqual(r["files_skipped_old"], 0)
+        self.assertEqual(r["seven_day_est_tokens"], 77)
+
+    def test_file_just_before_the_slack_is_skipped(self):
+        mtime = self.seven_day_cutoff_ts() - uc.ESTIMATE_MTIME_SLACK_SEC - 60
+        self.write("edge", [_assistant_line(self.now - timedelta(hours=1), usage=_usage(77))], mtime=mtime)
+        r = self.estimate()
+        self.assertEqual(r["files_scanned"], 0)
+        self.assertEqual(r["files_skipped_old"], 1)
+        self.assertEqual(r["seven_day_est_tokens"], 0)
+
+    def test_exact_boundary_is_read_one_second_earlier_is_skipped(self):
+        # Pin "now" to a whole second so the cutoff is exact: mtime == cutoff
+        # is still read (strict "<"), one second before it is skipped.
+        fixed = datetime.fromtimestamp(int(self.now.timestamp()), timezone.utc)
+
+        class FixedDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed if tz is not None else fixed.replace(tzinfo=None)
+
+        boundary = int(fixed.timestamp()) - 7 * 86400 - uc.ESTIMATE_MTIME_SLACK_SEC
+        line = _assistant_line(fixed - timedelta(hours=1), usage=_usage(11))
+        at = self.write("at", [line])
+        before = self.write("before", [line], project="p2")
+        os.utime(at, ns=(boundary * 10**9, boundary * 10**9))
+        os.utime(before, ns=((boundary - 1) * 10**9, (boundary - 1) * 10**9))
+        with patch.object(uc, "datetime", FixedDatetime):
+            r = self.estimate()
+        self.assertEqual(r["files_scanned"], 1)
+        self.assertEqual(r["files_skipped_old"], 1)
+        self.assertEqual(r["seven_day_est_tokens"], 11)
+
+    def test_symlinked_duplicate_root_is_counted_once(self):
+        n = self.now
+        self.write("fresh", [_assistant_line(n - timedelta(hours=1), usage=_usage(40))])
+        self.write("old", [_assistant_line(n - timedelta(hours=1), usage=_usage(900))],
+                   mtime=(n - timedelta(days=9)).timestamp())
+        alias = os.path.join(self.base, "alias-projects")
+        os.symlink(self.root, alias)
+        r = self.estimate(self.pattern() + self.pattern(alias))
+        self.assertEqual(r["files_scanned"], 1)
+        self.assertEqual(r["files_skipped_old"], 1)
+        self.assertEqual(r["seven_day_est_tokens"], 40)
+
+    def test_unreadable_mtime_still_reads_the_file(self):
+        path = self.write("x", [_assistant_line(self.now - timedelta(hours=1), usage=_usage(55))])
+        real_getmtime = os.path.getmtime
+
+        def fake_getmtime(p):
+            if os.path.realpath(p) == os.path.realpath(path):
+                raise OSError("stat failed")
+            return real_getmtime(p)
+
+        with patch.object(uc.os.path, "getmtime", side_effect=fake_getmtime):
+            r = self.estimate()
+        self.assertEqual(r["files_scanned"], 1)
+        self.assertEqual(r["files_skipped_old"], 0)
+        self.assertEqual(r["seven_day_est_tokens"], 55)
+
+
+class TestEstimateRunBudget(_EstimateTestBase):
+    """The run budget: files are read newest first, and once time.monotonic()
+    reaches the deadline the estimate stops and returns what it has, marked
+    estimate_partial with the number of files it did not read."""
+
+    def setUp(self):
+        super().setUp()
+        n = self.now
+        ts = n - timedelta(hours=3)  # every line inside the 5-hour window
+        self.newest = self.write("newest", [_assistant_line(ts, usage=_usage(1000)),
+                                            _assistant_line(ts, usage=_usage(2000))],
+                                 mtime=(n - timedelta(minutes=10)).timestamp())
+        self.middle = self.write("middle", [_assistant_line(ts, usage=_usage(30000)),
+                                            _assistant_line(ts, usage=_usage(40000))],
+                                 mtime=(n - timedelta(hours=1)).timestamp())
+        self.oldest = self.write("oldest", [_assistant_line(ts, usage=_usage(500000)),
+                                            _assistant_line(ts, usage=_usage(600000))],
+                                 mtime=(n - timedelta(hours=2)).timestamp())
+        self.old = self.write("old", [_assistant_line(ts, usage=_usage(9000000))],
+                              mtime=(n - timedelta(days=10)).timestamp())
+        # Hand the files over oldest first, so only the sort can put the newest first.
+        g = patch.object(uc.glob, "glob", return_value=[self.old, self.oldest, self.middle, self.newest])
+        g.start()
+        self.addCleanup(g.stop)
+
+    def run_estimate(self, deadline, clock=None):
+        if clock is None:
+            return uc._collect_claude_estimate(["unused-pattern"], deadline=deadline)
+        with patch.object(uc, "time", clock):
+            return uc._collect_claude_estimate(["unused-pattern"], deadline=deadline)
+
+    def test_no_deadline_reads_everything_newest_first(self):
+        spy, opened = self.spy_open()
+        with spy:
+            r = self.run_estimate(None)
+        self.assertEqual(opened, [os.path.realpath(p) for p in (self.newest, self.middle, self.oldest)])
+        self.assertEqual(r["five_hour_est_tokens"], 1173000)
+        self.assertEqual(r["files_scanned"], 3)
+        self.assertEqual(r["files_skipped_old"], 1)
+        self.assertNotIn("estimate_partial", r)
+        self.assertNotIn("files_unread", r)
+
+    def test_deadline_in_the_past_reads_nothing(self):
+        spy, opened = self.spy_open()
+        with spy:
+            r = self.run_estimate(uc.time.monotonic() - 1)
+        self.assertEqual(opened, [])
+        self.assertTrue(r["estimate_partial"])
+        self.assertEqual(r["files_scanned"], 0)
+        self.assertEqual(r["files_unread"], 3)
+        self.assertEqual(r["files_skipped_old"], 1)
+        self.assertEqual(r["five_hour_est_tokens"], 0)
+        self.assertEqual(r["seven_day_est_tokens"], 0)
+
+    def test_deadline_far_in_the_future_is_not_partial(self):
+        r = self.run_estimate(uc.time.monotonic() + 3600)
+        self.assertEqual(r["five_hour_est_tokens"], 1173000)
+        self.assertNotIn("estimate_partial", r)
+
+    def test_deadline_inside_the_second_file(self):
+        # checks: 1 file newest, 2-3 its lines, 4 file middle, 5 its first line -> stop
+        r = self.run_estimate(5.0, _Clock())
+        self.assertTrue(r["estimate_partial"])
+        self.assertEqual(r["five_hour_est_tokens"], 3000)  # only the newest file
+        self.assertEqual(r["seven_day_est_tokens"], 3000)
+        self.assertEqual(r["files_scanned"], 2)  # counts the file the budget ended in
+        self.assertEqual(r["files_unread"], 1)
+
+    def test_deadline_at_a_file_boundary(self):
+        # checks: 1 file newest, 2-3 its lines, 4 file middle -> stop before opening it
+        spy, opened = self.spy_open()
+        with spy:
+            r = self.run_estimate(4.0, _Clock())
+        self.assertEqual(opened, [os.path.realpath(self.newest)])
+        self.assertTrue(r["estimate_partial"])
+        self.assertEqual(r["five_hour_est_tokens"], 3000)
+        self.assertEqual(r["files_scanned"], 1)
+        self.assertEqual(r["files_unread"], 2)
+
+    def test_deadline_inside_a_single_long_file(self):
+        big = self.write("big", [_assistant_line(self.now - timedelta(hours=1), usage=_usage(10))
+                                 for _ in range(10)], project="p2")
+        # checks: 1 file, 2-3 lines one and two, 4 line three -> stop
+        with patch.object(uc.glob, "glob", return_value=[big]):
+            r = self.run_estimate(4.0, _Clock())
+        self.assertTrue(r["estimate_partial"])
+        self.assertEqual(r["seven_day_est_tokens"], 20)
+        self.assertEqual(r["files_scanned"], 1)
+        self.assertEqual(r["files_unread"], 0)
+
+    def test_default_argument_takes_the_deadline_from_estimate_deadline(self):
+        with patch.object(uc, "_estimate_deadline", return_value=uc.time.monotonic() - 1) as d:
+            r = uc._collect_claude_estimate(["unused-pattern"])
+        d.assert_called_once_with()
+        self.assertTrue(r["estimate_partial"])
+        self.assertEqual(r["files_unread"], 3)
+        with patch.object(uc, "_estimate_deadline", return_value=None):
+            r = uc._collect_claude_estimate(["unused-pattern"])
+        self.assertNotIn("estimate_partial", r)
+        self.assertEqual(r["five_hour_est_tokens"], 1173000)
+
+    def test_explicit_none_does_not_consult_the_config(self):
+        with patch.object(uc, "_estimate_deadline", return_value=uc.time.monotonic() - 1) as d:
+            r = uc._collect_claude_estimate(["unused-pattern"], deadline=None)
+        d.assert_not_called()
+        self.assertNotIn("estimate_partial", r)
+
+
+class TestEstimateDeadline(unittest.TestCase):
+    """_estimate_deadline(): _PROCESS_START + budget; the budget comes from
+    CONFIG["run_budget_sec"], USAGE_COLLECT_BUDGET_SEC overrides it, 0 or less
+    means no limit, and an unparseable value keeps the default."""
+
+    def setUp(self):
+        p = patch.object(uc, "_PROCESS_START", 1000.0)
+        p.start()
+        self.addCleanup(p.stop)
+        env = {k: v for k, v in os.environ.items() if k != "USAGE_COLLECT_BUDGET_SEC"}
+        e = patch.dict(os.environ, env, clear=True)
+        e.start()
+        self.addCleanup(e.stop)
+
+    def test_default_comes_from_config(self):
+        self.assertGreater(uc.CONFIG["run_budget_sec"], 0)
+        self.assertEqual(uc._estimate_deadline(), 1000.0 + uc.CONFIG["run_budget_sec"])
+        with patch.dict(uc.CONFIG, {"run_budget_sec": 7}):
+            self.assertEqual(uc._estimate_deadline(), 1007.0)
+
+    def test_config_zero_or_negative_means_no_limit(self):
+        for value in (0, -5):
+            with self.subTest(value=value), patch.dict(uc.CONFIG, {"run_budget_sec": value}):
+                self.assertIsNone(uc._estimate_deadline())
+
+    def test_env_overrides_config(self):
+        with patch.dict(uc.CONFIG, {"run_budget_sec": 7}):
+            for raw, expected in (("5", 1005.0), ("2.5", 1002.5), (" 60 ", 1060.0)):
+                with self.subTest(raw=raw), patch.dict(os.environ, {"USAGE_COLLECT_BUDGET_SEC": raw}):
+                    self.assertEqual(uc._estimate_deadline(), expected)
+
+    def test_env_zero_or_negative_means_no_limit(self):
+        with patch.dict(uc.CONFIG, {"run_budget_sec": 7}):
+            for raw in ("0", "-1", "-0.5"):
+                with self.subTest(raw=raw), patch.dict(os.environ, {"USAGE_COLLECT_BUDGET_SEC": raw}):
+                    self.assertIsNone(uc._estimate_deadline())
+
+    def test_garbage_or_empty_env_keeps_the_default(self):
+        with patch.dict(uc.CONFIG, {"run_budget_sec": 7}):
+            for raw in ("abc", "", "   ", "12s"):
+                with self.subTest(raw=raw), patch.dict(os.environ, {"USAGE_COLLECT_BUDGET_SEC": raw}):
+                    self.assertEqual(uc._estimate_deadline(), 1007.0)
+
+    def test_non_finite_env_keeps_the_default(self):
+        # "nan" and "inf" parse as floats; a deadline built from them is never
+        # reached, which would switch the limit off without anyone asking.
+        with patch.dict(uc.CONFIG, {"run_budget_sec": 7}):
+            for raw in ("nan", "NaN", "inf", "-inf", "Infinity"):
+                with self.subTest(raw=raw), patch.dict(os.environ, {"USAGE_COLLECT_BUDGET_SEC": raw}):
+                    self.assertEqual(uc._estimate_deadline(), 1007.0)
+
+    def test_relative_to_process_start_not_to_the_call(self):
+        with patch.dict(uc.CONFIG, {"run_budget_sec": 7}), patch.object(uc, "_PROCESS_START", 5.0):
+            self.assertEqual(uc._estimate_deadline(), 12.0)
+
+
+class TestEstimateSummary(unittest.TestCase):
+    """render_summary() shows the skipped-file count, and the INCOMPLETE line
+    only when the estimate was cut short by the run budget."""
+
+    def _render(self, claude):
+        base = {"ok": True, "source": "estimate", "five_hour_est_tokens": 1,
+                "seven_day_est_tokens": 2, "seven_day_opus_est_tokens": 3, "files_scanned": 4}
+        base.update(claude)
+        return uc.render_summary({"generated_at_local": "x", "codex": {"ok": False, "error": "n/a"},
+                                  "claude": base})
+
+    def test_skipped_count_shown_and_no_incomplete_line(self):
+        out = self._render({"files_skipped_old": 17})
+        self.assertIn("4 transcript files scanned, 17 older than the window skipped", out)
+        self.assertNotIn("INCOMPLETE", out)
+
+    def test_incomplete_line_when_partial(self):
+        out = self._render({"files_skipped_old": 0, "estimate_partial": True, "files_unread": 9})
+        self.assertIn("INCOMPLETE", out)
+        self.assertIn("9 files unread", out)
+
+    def test_old_snapshot_without_the_new_keys_still_renders(self):
+        out = self._render({})
+        self.assertIn("0 older than the window skipped", out)
+        self.assertNotIn("INCOMPLETE", out)
+
+
+class TestCollectClaudePartialEstimate(_EstimateTestBase):
+    """collect_claude() still returns ok True, with the estimate fields, when
+    every other source fails and the run budget cuts the estimate short."""
+
+    def test_partial_estimate_is_a_successful_result(self):
+        n = self.now
+        for i in range(3):
+            self.write(f"t{i}", [_assistant_line(n - timedelta(hours=1), usage=_usage(10))], project=f"p{i}")
+        self.write("old", [_assistant_line(n - timedelta(hours=1), usage=_usage(10))],
+                   mtime=(n - timedelta(days=12)).timestamp())
+        with patch.object(uc, "_collect_claude_authoritative", return_value=(None, "no token", "permanent")), \
+             patch.object(uc, "_read_claude_statusline", return_value=(None, None)), \
+             patch.object(uc, "_read_cached_claude_authoritative", return_value=(None, None)), \
+             patch.object(uc, "_collect_claude_ratelimit_headers", return_value=(None, "not run in this test")), \
+             patch.object(uc, "_claude_transcript_globs", return_value=self.pattern()), \
+             patch.object(uc, "_estimate_deadline", return_value=uc.time.monotonic() - 1):
+            result = uc.collect_claude()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["source"], "estimate")
+        self.assertTrue(result["estimate_partial"])
+        self.assertEqual(result["files_unread"], 3)
+        self.assertEqual(result["files_scanned"], 0)
+        self.assertEqual(result["files_skipped_old"], 1)
+        self.assertEqual(result["seven_day_est_tokens"], 0)
+        out = uc.render_summary({"generated_at_local": "x", "codex": {"ok": False, "error": "n/a"},
+                                 "claude": result})
+        self.assertIn("INCOMPLETE", out)
+        self.assertIn("3 files unread", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -2,6 +2,7 @@ import { contextGuardSupportsEngine } from '../context-guard.js'
 import { readAgentEngineConfigSafe } from './agent-config.js'
 import { statSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
+import { homedir } from 'node:os'
 import { logger } from '../logger.js'
 import { BOT_NAME, MAIN_AGENT_ID, PROJECT_ROOT } from '../config.js'
 import { hardRestartMarveenChannels, lastMainRespawnAt, MARVEEN_POST_RESPAWN_GRACE_MS, markAgentRestartPending, readConfiguredMainModel } from './channel-monitor.js'
@@ -23,8 +24,8 @@ import { sendResumeWithDrain } from './resume-queue-drain.js'
 import { deliverWhenReady, RESUME_DELIVERY_OPTIONS } from './resume-delivery.js'
 import { notifyChannel } from '../notify.js'
 import { MAIN_CHANNELS_SESSION } from './main-agent.js'
-import { detectPaneState, hasBackgroundWork, paneShowsContextSaturation, paneShowsContextSaturationHardError } from '../pane-state.js'
-import { readContextTokensFromProjectDir, readActiveModelFromProjectDir, readTranscriptMtimeFromProjectDir, readTranscriptTailFromProjectDir, readLastTurnActivityMs } from './active-model.js'
+import { detectBackgroundWork, detectPaneState, hasBackgroundWork, paneShowsContextSaturation, paneShowsContextSaturationHardError } from '../pane-state.js'
+import { readContextTokensFromProjectDir, readAutoCompactPointFromProjectDir, readActiveModelFromProjectDir, readTranscriptMtimeFromProjectDir, readTranscriptTailFromProjectDir, readLastTurnActivityMs } from './active-model.js'
 import { readContextGuardConfig } from './context-guard-store.js'
 import { agentHeavyJobs, gateAlive, heavyJobPaths, liveHeavyJobDeps, sessionPanePids, type GatedJob } from './heavy-job-owner.js'
 import {
@@ -64,6 +65,10 @@ import {
   withLaunchWindowMarker,
   isKnownContextModel,
   calibrateLimit,
+  capAtCompaction,
+  defaultCompactPoint,
+  parseAutoCompactWindow,
+  compactPointForWindow,
   handoffStaleMinutes,
   applyDailyHandoffSkipSweep,
   applyPeriodicHandoffSkipSweep,
@@ -77,6 +82,7 @@ import {
   READY_TIMEOUT_MS,
   RESUME_GIVE_UP_REASON,
   BUSY_OVERDUE_REASON_PREFIX,
+  BACKGROUND_WORK_CAP_REASON_MARKER,
   STALE_REFRESH_REASON_PREFIX,
   SATURATION_CREDIBLE_MIN_PCT,
   saturationBannerCredible,
@@ -641,6 +647,30 @@ export function heavyJobResumeText(note: HeavyJobNote | null | undefined, logPat
   return out
 }
 
+/**
+ * BGWORKDEFER1219: the restart-notice line for a restart that went ahead while
+ * the pane still ran background work, because the sequence had already held it
+ * for backgroundWorkDeferMaxMinutes. Empty for every other restart. The counts
+ * come from the pane captured on this sweep (the live footer), so the
+ * supervisor knows what died with the session and can have it re-run.
+ */
+export function backgroundWorkKilledLine(reason: string, pane: string | null, capMinutes: number): string {
+  if (!reason.includes(BACKGROUND_WORK_CAP_REASON_MARKER)) return ''
+  const w = detectBackgroundWork(pane)
+  const parts = w
+    ? [
+        w.shells > 0 ? `${w.shells} shell` : '',
+        w.monitors > 0 ? `${w.monitors} monitor` : '',
+        w.agents > 0 ? `${w.agents} sub-agent` : '',
+      ].filter(Boolean)
+    : []
+  return (
+    ` FIGYELEM: a restart LEALLITOTTA a futo HATTERMUNKAT` +
+    (parts.length > 0 ? ` (${parts.join(', ')})` : '') +
+    `: ${capMinutes} percig tartottam vissza miatta, tovabb nem. Az eredmenye NINCS meg; ha a futas meg kell, inditsatok ujra.`
+  )
+}
+
 /** The gate's JSONL log as the prompt names it: relative to the install root
  *  when it lives under it (the usual store/heavy-job-log.jsonl), else absolute. */
 function heavyJobLogForPrompt(): string {
@@ -833,6 +863,35 @@ export function customProviderWindow(name: string): number | null {
   return readAgentCustomProvider(name) !== null ? readAgentCustomProviderContextTokens(name) : null
 }
 
+/**
+ * CGCOMPACT1212: where Claude Code auto-compacts this agent's session, in tokens, or null when nothing says. The
+ * smallest of: CLAUDE_CODE_AUTO_COMPACT_WINDOW, an `autoCompactWindow` in the settings files the session reads (the
+ * project root's, the agent's working dir's, and its config root's), and the measured point, the session's own last
+ * automatic compaction (the largest of its last three, see readAutoCompactPointFromProjectDir). The smallest, because a
+ * too-small window makes a handoff early and loud, while a too-large one leaves the guard blind (the calibrateLimit
+ * rule). Per-model `modelSettings` windows are not read; the measured point covers them once the session has
+ * compacted once. The env is the DASHBOARD process's, not the session's launch environment: a value set only where an
+ * agent is launched is seen through its settings files or its measured point, not here.
+ */
+export function compactionPoint(name: string): number | null {
+  const found: number[] = []
+  const add = (v: number | null): void => { if (v !== null) found.push(v) }
+  // A configured value is a WINDOW, not the point: the CLI compacts below it (compactPointForWindow).
+  const addWindow = (w: number | null): void => add(w === null ? null : compactPointForWindow(w))
+  addWindow(parseAutoCompactWindow(process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW))
+  const configRoot = configDirFor(name) ?? join(homedir(), '.claude')
+  const files = new Set([
+    join(PROJECT_ROOT, '.claude', 'settings.json'), join(PROJECT_ROOT, '.claude', 'settings.local.json'),
+    join(workingDirFor(name), '.claude', 'settings.json'), join(workingDirFor(name), '.claude', 'settings.local.json'),
+    join(configRoot, 'settings.json'),
+  ])
+  for (const f of files) {
+    try { addWindow(parseAutoCompactWindow(JSON.parse(readFileSync(f, 'utf-8'))?.autoCompactWindow)) } catch { /* absent or unreadable */ }
+  }
+  add(readAutoCompactPointFromProjectDir(workingDirFor(name), configDirFor(name)))
+  return found.length > 0 ? Math.min(...found) : null
+}
+
 /** Agent -> model already warned about, so the unknown-model WARN is logged once per agent and model. */
 const unknownModelWarned = new Map<string, string>()
 
@@ -863,6 +922,9 @@ export function measurePct(name: string, cfgLimit: number | null, opts: { learn?
     // window the previous session already proved (see HighwaterMap above).
     limit = calibrateLimit(observedHighwater(name, model, tokens, opts.learn !== false), contextLimitForModel(model))
   }
+  // CGCOMPACT1212: a declared or inferred window is capped where the CLI compacts; a pinned limitTokens is not. With
+  // nothing set or measured, an Anthropic 1M model takes the documented default point (an inferred window only).
+  if (!cfgLimit) limit = capAtCompaction(limit, compactionPoint(name) ?? (declared === null ? defaultCompactPoint(guardModelFor(name)) : null))
   return tokens / limit
 }
 
@@ -1659,6 +1721,7 @@ async function checkAgent(name: string, nowMs: number): Promise<void> {
                   ? ` a restart LEALLITOTTA: ${heavyNote.killed.map((k) => `${quoteLabel(k.label)} (${k.state})`).join(', ')} (legfeljebb ~${heavyNote.heldMinutes} percig tartottam miattuk).`
                   : '')
               : '') +
+            backgroundWorkKilledLine(decision.reason, pane, cfg.backgroundWorkDeferMaxMinutes) +
             (snapshotPath ? ` Pane-snapshot a restart elotti allapotrol: ${snapshotPath}` : ''),
             'context-guard restart notice',
           )

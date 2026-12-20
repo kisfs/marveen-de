@@ -18,10 +18,11 @@ import { loadCustomProvider } from './custom-providers.js'
 import { agentDir, writeAgentModel, writeAgentCustomProvider, writeAgentSecurityProfile, writeAgentDisplayName, resolveModelId, listAgentNames, DEFAULT_MODEL, readJsonObjectForWrite } from './agent-config.js'
 import { scaffoldAgentDir, writeAgentSettingsFromProfile, generateClaudeMd, generateSoulMd, inheritedMcpConfigForNewAgent } from './agent-scaffold.js'
 import { validateAgentEngine, preflightCodexHome, syncCodexInstructions, omitDefaultCodexIdentity, type AgentEngineConfig } from './agent-engine.js'
+import { recordFromEngineConfig, writeEngineBoundaryRecord } from './agent-engine-boundary.js'
 import { agentTextLang, ownerTextLang } from './agent-text-lang.js'
 import { snapshotPersonaFile, writePersonaFileIfUnchanged } from './persona-write-guard.js'
 import { atomicWriteFileSync } from './atomic-write.js'
-import { sanitizeAgentName } from './sanitize.js'
+import { newAgentId } from './sanitize.js'
 import { launchableInstallDefault } from './default-model-guard.js'
 import { isAgentRunning } from './agent-process.js'
 import { loadProfileTemplate } from './profiles.js'
@@ -276,7 +277,7 @@ export async function createAgentFromSpec(data: Record<string, unknown>, engine?
   // record: its delete named no agent, and the agent could not start.
   const customProvider = typeof data.customProvider === 'string' && data.customProvider.trim() ? data.customProvider.trim() : null
   const rawName = typeof data.name === 'string' ? data.name.trim() : ''
-  const name = sanitizeAgentName(rawName)
+  const name = newAgentId(rawName)
   // DEFAULTCLIGUARD927: no model in the request = the install default,
   // guarded (fresh probe, like the gate below) so a create on a CLI that
   // cannot run the shipped default gets the previous tier, not a 422 for a
@@ -313,6 +314,8 @@ export async function createAgentFromSpec(data: Record<string, unknown>, engine?
     const configPath = join(agentDir(name), 'agent-config.json')
     const currentConfig = readJsonObjectForWrite(configPath)
     atomicWriteFileSync(configPath, JSON.stringify(omitDefaultCodexIdentity({ ...currentConfig, ...engineConfig }), null, 2))
+    // CODEXCONFHATAR1212: the start reads the boundary from the store, written here by the owner route only.
+    writeEngineBoundaryRecord(name, recordFromEngineConfig(engineConfig, 'api'))
   }
 
   logger.info({ name, description }, 'Generating agent CLAUDE.md and SOUL.md...')
