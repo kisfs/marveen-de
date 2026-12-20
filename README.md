@@ -114,7 +114,7 @@ A Windows telepítő automatikusan beállítja a WSL-t (Windows Subsystem for Li
 Marveen also runs as a container with Docker Compose, on any Linux server with Docker:
 
 ```bash
-git clone -b main https://github.com/Szotasz/marveen.git && cd marveen
+git clone -b feat/lang-de-full https://github.com/kisfs/marveen-de.git marveen && cd marveen
 docker compose up -d
 docker compose logs marveen   # the dashboard link
 ```

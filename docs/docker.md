@@ -19,7 +19,7 @@ Marveen runs as a single container with Docker Compose, with Ollama next to it f
 ## Start
 
 ```bash
-git clone -b main https://github.com/Szotasz/marveen.git
+git clone -b feat/lang-de-full https://github.com/kisfs/marveen-de.git marveen
 cd marveen
 docker compose up -d
 docker compose logs marveen      # prints the dashboard link once it is up
@@ -156,7 +156,7 @@ With an image you built yourself, `docker compose pull` cannot download it: upda
 The compose file only downloads the image; it never builds one. To run your own build:
 
 ```bash
-git clone -b main https://github.com/Szotasz/marveen.git
+git clone -b feat/lang-de-full https://github.com/kisfs/marveen-de.git marveen
 cd marveen
 docker build -t ghcr.io/szotasz/marveen:latest --build-arg MARVEEN_COMMIT="$(git rev-parse HEAD)" .
 docker compose up -d
