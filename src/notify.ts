@@ -632,7 +632,7 @@ export async function sendOwnerPrivate(
  * posted to directly). When it changes, the OLD target is told, so a change made around the gate (a text brake) is
  * still seen where the owner was reading. Never throws; logged either way. Exported for tests.
  */
-export async function announceSlackTargetChange(oldTarget: string, newTarget: string, opts: { send?: typeof SendSlack; now?: Date; lang?: 'hu' | 'en' } = {}): Promise<{ sent: boolean; reason?: string }> {
+export async function announceSlackTargetChange(oldTarget: string, newTarget: string, opts: { send?: typeof SendSlack; now?: Date; lang?: 'hu' | 'en' | 'de' } = {}): Promise<{ sent: boolean; reason?: string }> {
   const before = oldTarget.trim()
   const after = newTarget.trim()
   if (!before) return { sent: false, reason: 'no_old_target' }
@@ -697,7 +697,7 @@ export async function noticeTargetDrift(
 export async function announceSlackOwnerChange(
   oldSetting: string,
   newSetting: string,
-  opts: { send?: typeof SendSlack; readAccess?: () => string | null; now?: Date; lang?: 'hu' | 'en' } = {},
+  opts: { send?: typeof SendSlack; readAccess?: () => string | null; now?: Date; lang?: 'hu' | 'en' | 'de' } = {},
 ): Promise<{ sent: boolean; reason?: string }> {
   try {
     const sn = await import('./slack-notify.js')

@@ -286,3 +286,14 @@ describe('the probe on a 429 (P4)', () => {
     expect(observationFromProbe(r, undefined, NOW).lastProbe?.headerless).toBeUndefined()
   })
 })
+
+describe('LANGDE1209: the owner signals in German', () => {
+  it('a rotation signal and a stale-check alert', async () => {
+    const h = harness([[ROTATE]])
+    h.deps.lang = () => 'de'
+    await runRotationTick(h.deps)
+    expect(h.order[0]).toBe('signal:Claude-Planwechsel: Personal PRO (100 %, 5h, wird in 60 Min. zurückgesetzt) -> Team Seat. Die Sitzung des Hauptagenten startet jetzt neu.')
+    expect(staleCheckAlert({ startedAt: NOW, nowMs: NOW, lang: 'de', rotationOn: true, backend: { lastCheckAt: NOW - ROTATION_STALE_AFTER_MS - 60_000 } }))
+      .toBe('Die Prüfung der Claude-Planrotation ist seit 31 Minuten nicht gelaufen (die Rotation ist aktiviert). Ein aufgebrauchter Plan wird erst gewechselt, wenn sie wieder läuft.')
+  })
+})

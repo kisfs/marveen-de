@@ -8,6 +8,8 @@ import { readEnvFile } from '../env.js'
 import { PROJECT_ROOT } from '../config.js'
 
 export type AgentTextLang = 'hu' | 'en'
+/** LANGDE1209: the languages the owner's approval texts exist in (src/web/approval-texts.ts OWNER_TEXT). */
+export type OwnerTextLang = AgentTextLang | 'de'
 
 /**
  * LANGFALLBACKEN1209: a language value as the text tables can serve it. Hungarian ONLY for an explicit hu; any other
@@ -31,8 +33,12 @@ export function agentTextLangSetting(read: (keys: string[]) => Record<string, st
  * (an English heading in the main CLAUDE.md), because that file is the main agent's own, and an edit to it must not
  * widen the words that decide the owner's consent.
  */
-export function approvalTextLang(read: (keys: string[]) => Record<string, string> = readEnvFile): AgentTextLang {
-  return agentTextLangSetting(read) === 'en' ? 'en' : 'hu'
+export function approvalTextLang(read: (keys: string[]) => Record<string, string> = readEnvFile): OwnerTextLang {
+  const raw = read(['AGENT_TEXT_LANG']).AGENT_TEXT_LANG
+  // LANGDE1209: the owner's approval texts have a German table (approval-texts.ts OWNER_TEXT.de); nothing else does,
+  // so every other reader of the key (textLangOf) still serves de as en.
+  if (raw === 'de') return 'de'
+  return textLangOf(raw) === 'en' ? 'en' : 'hu'
 }
 
 /**
@@ -55,6 +61,17 @@ export function agentTextLang(
   rendered: () => boolean = () => renderedEnglish(),
 ): AgentTextLang {
   return agentTextLangSetting(read) ?? (rendered() ? 'en' : 'hu')
+}
+
+/**
+ * LANGDE1209: the language of an owner-facing notice that has a German table (the quota notice): agentTextLang(), and
+ * de when the key is exactly de. hu and en exactly as agentTextLang() gives them.
+ */
+export function ownerTextLang(
+  read: (keys: string[]) => Record<string, string> = readEnvFile,
+  rendered: () => boolean = () => renderedEnglish(),
+): OwnerTextLang {
+  return read(['AGENT_TEXT_LANG']).AGENT_TEXT_LANG === 'de' ? 'de' : agentTextLang(read, rendered)
 }
 
 /**

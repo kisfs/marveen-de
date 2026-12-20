@@ -37,7 +37,7 @@ import { renderAgentSpec } from './agent-create-spec.js'
 import { verifiedAgentSpec } from './approval-teams-card.js'
 import { verifiedEnvelope, envelopeText } from '../approval-envelope.js'
 import { getApproval } from '../db.js'
-import type { ApprovalLang } from './approval-texts.js'
+import { huOrEn, approvalLangOf, type ApprovalLang } from './approval-texts.js'
 
 export const APPROVAL_TELEGRAM_BOT_VAULT_KEY = 'approval-telegram-bot-token'
 /** Telegram's limit for one message's text. */
@@ -175,6 +175,27 @@ const T = {
       rejected: 'Rejected. The email does not go out.',
     },
   },
+  // LANGDE1209: German. The request content inside the message (agent spec, letter envelope) stays English on de.
+  de: {
+    approve: 'Freigeben', reject: 'Ablehnen',
+    footer: 'Entscheide mit den Schaltflächen unten. Nur über diese Nachricht kann entschieden werden, und nur solange die Anfrage offen ist.',
+    tooLong: (id: string) => `Freigabe nötig: einen neuen Agenten anlegen (${id}). Die Beschreibung ist zu lang für eine Telegram-Nachricht, daher kann diese Anfrage nur im Dashboard entschieden werden.`,
+    result: {
+      approved: 'Freigegeben. Der Agent wird nach der freigegebenen Beschreibung angelegt.',
+      rejected: 'Abgelehnt. Es wird kein Agent angelegt.',
+      not_pending: 'Über diese Anfrage wurde bereits entschieden (im Dashboard oder in einem anderen Kanal), oder sie ist abgelaufen. Dieser Klick hat nichts geändert.',
+      content_changed: 'Die Anfrage hat sich seit dem Versand geändert, daher hat dieser Klick nichts entschieden. Sieh im Dashboard nach.',
+      expired: 'Die Anfrage ist abgelaufen, daher hat dieser Klick sie nicht freigegeben. Lass die Anfrage neu stellen.',
+      used: 'Über diese Nachricht hast du bereits entschieden.',
+      refused: 'Dieser Klick hat nichts entschieden (die Nachricht ist nicht die ursprünglich gesendete Anfrage, oder sie hat sich geändert). Sieh im Dashboard nach.',
+    },
+    emailTitle: (id: string, agent: string) => `Freigabe nötig: E-Mail-Versand (${id})\nAnfragender Agent: ${agent}`,
+    emailTooLong: (id: string) => `Freigabe nötig: E-Mail-Versand (${id}). Die E-Mail ist zu lang für eine Telegram-Nachricht, daher kann diese Anfrage nur im Dashboard entschieden werden.`,
+    emailResult: {
+      approved: 'Freigegeben. Genau diese E-Mail darf versendet werden, einmal, innerhalb von 30 Minuten.',
+      rejected: 'Abgelehnt. Die E-Mail wird nicht versendet.',
+    },
+  },
 } as const
 
 export type TelegramPostOutcome = 'posted' | 'not_agent_create' | 'not_supported' | 'not_verifiable' | 'too_long' | 'send_failed' | 'record_failed'
@@ -195,12 +216,12 @@ function verifiedPostText(approval: Approval, lang: ApprovalLang): { text: strin
   const t = T[lang]
   if (approval.category === 'agent_create') {
     const spec = verifiedAgentSpec(approval)
-    return spec ? { text: `${renderAgentSpec(spec, approval.content_hash, lang)}\n\n${t.footer}`, tooLong: t.tooLong(approval.id) } : null
+    return spec ? { text: `${renderAgentSpec(spec, approval.content_hash, huOrEn(lang))}\n\n${t.footer}`, tooLong: t.tooLong(approval.id) } : null
   }
   if (approval.category === 'email_send') {
     const env = verifiedEnvelope(approval)
     return env ? {
-      text: `${t.emailTitle(approval.id, approval.agent_id)}\n\n${envelopeText(env, approval.content_hash, lang)}\n\n${t.footer}`,
+      text: `${t.emailTitle(approval.id, approval.agent_id)}\n\n${envelopeText(env, approval.content_hash, huOrEn(lang))}\n\n${t.footer}`,
       tooLong: t.emailTooLong(approval.id),
     } : null
   }
@@ -299,7 +320,7 @@ export async function handleTelegramUpdate(u: Update, ctx: { token: string; owne
   if (!m || m.chat?.type !== 'private' || String(m.chat?.id) !== ctx.owner || typeof m.message_id !== 'number') { answer(); return 'not_private' }
   const post = getApprovalTelegramPostByMessage(ctx.botId, ctx.owner, m.message_id)
   if (!post || post.owner_user_id !== ctx.owner) { answer(); return 'not_a_post' }
-  const t = T[post.lang === 'en' ? 'en' : 'hu']
+  const t = T[approvalLangOf(post.lang)]
   if (post.decided_at != null) { answer(t.result.used); return 'post_already_used' }
   if (String(m.from?.id) !== ctx.botId) { answer(t.result.refused); return 'not_our_message' }
   if (m.edit_date != null) { answer(t.result.refused); return 'post_edited' }

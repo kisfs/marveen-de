@@ -26,6 +26,7 @@ import { teamsAllowlistIds, TEAMS_ALLOWLIST_FILE } from '../../owner-chat.js'
 import type { RouteContext } from './types.js'
 import { deployment } from '../deployment.js'
 import { installLang, switchInstallLanguage, type RunResult } from '../install-lang-switch.js'
+import { textLangOf } from '../agent-text-lang.js'
 import {
   applyMainRouter, checkRouterKey, HOSTINGER_ROUTER_DEFAULT_MODEL, HOSTINGER_ROUTER_MODELS, resolveRouterModel, routerAuthPresent,
   routerAvailable,
@@ -485,7 +486,7 @@ export async function tryHandleOnboarding(ctx: RouteContext): Promise<boolean> {
         // Read back what the agent loads its language from before the restart.
         let langFile: string | null = null
         try { langFile = readFileSync(join(PROJECT_ROOT, '.lang'), 'utf-8').trim() } catch { /* checked below */ }
-        if (langFile !== lang || readEnvValue('AGENT_TEXT_LANG') !== lang) {
+        if (langFile !== lang || textLangOf(readEnvValue('AGENT_TEXT_LANG')) !== lang) {
           langRestartOwed = true
           logger.error({ lang, langFile }, 'onboarding: the switched language did not read back; the session is not restarted')
           json(res, { ...result, ok: false, restarted: false, error: 'The install language did not read back after the switch, so the main agent was not restarted.', reason: 'readback-failed' }, 500)

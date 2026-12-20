@@ -35,7 +35,7 @@ import {
 import { runQuotaPlanProbes, type QuotaPlanProbeDeps } from './quota-plan-probe.js'
 
 export type WindowKind = 'five_hour' | 'seven_day'
-export type NoticeLang = 'hu' | 'en'
+export type NoticeLang = 'hu' | 'en' | 'de'
 
 export interface QuotaNoticeConfig {
   noticeEnabled: boolean
@@ -173,6 +173,7 @@ export function planStateSnapshot(
 }
 
 export function defaultPlanLabel(lang: NoticeLang): string {
+  if (lang === 'de') return 'Standard (Flotte)'
   return lang === 'en' ? 'default (fleet)' : 'alap (flotta)'
 }
 
@@ -218,10 +219,10 @@ export function decideThresholdNotices(
 
 /** Local wall-clock time of a reset: "19:20" today, "dec. 2. 00:00" / "Dec 2, 00:00" on another day. */
 export function formatResetTime(resetsAtSec: number | null, lang: NoticeLang, nowSec: number = Math.floor(Date.now() / 1000)): string {
-  if (resetsAtSec === null) return lang === 'en' ? 'an unknown time' : 'ismeretlen időpontban'
+  if (resetsAtSec === null) return lang === 'de' ? 'unbekannt' : lang === 'en' ? 'an unknown time' : 'ismeretlen időpontban'
   const d = new Date(resetsAtSec * 1000)
   const now = new Date(nowSec * 1000)
-  const locale = lang === 'en' ? 'en-GB' : 'hu-HU'
+  const locale = lang === 'de' ? 'de-DE' : lang === 'en' ? 'en-GB' : 'hu-HU'
   const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
   if (d.toDateString() === now.toDateString()) return time
   const day = d.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
@@ -232,6 +233,10 @@ export function formatThresholdNotice(n: ThresholdNotice, lang: NoticeLang, nowS
   const pct = Math.round(n.pct)
   const at = formatResetTime(n.resetsAt, lang, nowSec)
   const plan = n.planLabel ?? defaultPlanLabel(lang)
+  if (lang === 'de') {
+    const name = n.kind === 'five_hour' ? 'das 5-Stunden-Fenster' : 'das Wochenfenster'
+    return `⚠️ KI-Kontingent, Abo „${plan}“: ${name} steht bei ${pct} %. Zurückgesetzt wird es: ${at}. Ist das Kontingent aufgebraucht, können die Agenten dieses Abos bis dahin nicht antworten.`
+  }
   if (lang === 'en') {
     const name = n.kind === 'five_hour' ? 'the 5-hour window' : 'the weekly window'
     return `⚠️ AI quota, subscription "${plan}": ${name} is at ${pct}%. It resets at ${at}. Above the limit the agents on this subscription cannot answer until then.`
@@ -550,9 +555,9 @@ export async function liveQuotaNoticeDeps(): Promise<QuotaNoticeDeps> {
   return {
     now: () => Date.now(),
     config: readQuotaNoticeConfig((k) => settings.getEffectiveSettingValue(k)),
-    lang: () => textLang.agentTextLang(),
+    lang: () => textLang.ownerTextLang(),
     plans: (s) => {
-      const lang = textLang.agentTextLang()
+      const lang = textLang.ownerTextLang()
       const probeMin = Number(settings.getEffectiveSettingValue('QUOTA_PLAN_PROBE_MIN')) || 15
       const planMaxAgeSec = Math.max(DEFAULT_FABLE_MAX_AGE_SEC, 2 * probeMin * 60 + 300)
       const observed = plansState.readClaudePlansState().plans

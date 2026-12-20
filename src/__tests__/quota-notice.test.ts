@@ -404,3 +404,12 @@ describe('cycle: QUOTA_NOTICE gates the outbox and the per-plan probe', () => {
     expect(send).not.toHaveBeenCalled()
   })
 })
+
+describe('LANGDE1209: the quota notice in German', () => {
+  it('the plan, the window, the percent and the reset time in de-DE', () => {
+    const at = new Date((NOW + 3600) * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', hour12: false })
+    expect(formatThresholdNotice({ kind: 'five_hour', pct: 90.4, resetsAt: NOW + 3600, planLabel: 'Firma' }, 'de', NOW))
+      .toBe(`⚠️ KI-Kontingent, Abo „Firma“: das 5-Stunden-Fenster steht bei 90 %. Zurückgesetzt wird es: ${at}. Ist das Kontingent aufgebraucht, können die Agenten dieses Abos bis dahin nicht antworten.`)
+    expect(formatThresholdNotice({ kind: 'seven_day', pct: 95, resetsAt: null }, 'de', NOW)).toContain('Abo „Standard (Flotte)“: das Wochenfenster steht bei 95 %. Zurückgesetzt wird es: unbekannt.')
+  })
+})

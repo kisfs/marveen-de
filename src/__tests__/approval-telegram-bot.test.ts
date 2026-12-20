@@ -394,9 +394,9 @@ function emailRequest(env: MailEnvelope | null = LETTER, hash = env ? contentAnc
   return createApproval({ id, agent_id: 'marveen', category: 'email_send', action_description: 'AZ ÜGYNÖK SAJÁT LEÍRÁSA',
     action_payload: env ? JSON.stringify({ envelope: env }) : null, timeout_at: Math.floor(Date.now() / 1000) + 3600, content_hash: hash })
 }
-async function postedEmail(f = fake(), env: MailEnvelope = LETTER) {
+async function postedEmail(f = fake(), env: MailEnvelope = LETTER, lang: 'hu' | 'en' | 'de' = 'hu') {
   const a = emailRequest(env)
-  expect(await postApprovalToTelegramBot(a, 'hu', f.deps)).toBe('posted')
+  expect(await postApprovalToTelegramBot(a, lang, f.deps)).toBe('posted')
   const send = f.calls.filter((c) => c.method === 'sendMessage').at(-1)!
   const kb = (send.params.reply_markup as { inline_keyboard: { text: string; callback_data: string }[][] }).inline_keyboard[0]
   const post = getApprovalTelegramPost(a.id)!
@@ -471,5 +471,26 @@ describe('EMAILTGBOT1201: an email_send request on the approval bot', () => {
     const off = fake({ settings: { APPROVAL_TELEGRAM_BOT: 'off' } })
     expect(await postApprovalToTelegramBot(emailRequest(), 'hu', off.deps)).toBe('switch_off')
     expect([...f.calls, ...off.calls]).toEqual([])
+  })
+})
+
+describe('LANGDE1209: a de post on the approval bot', () => {
+  it('German frame, buttons and results; the letter itself is rendered in English (no German envelope renderer)', async () => {
+    const { a, f, nonce, post, text } = await postedEmail(fake(), LETTER, 'de')
+    expect(text).toContain(`Freigabe nötig: E-Mail-Versand (${a.id})`)
+    expect(text).toContain('Anfragender Agent: marveen')
+    expect(text).toContain(envelopeText(LETTER, a.content_hash!, 'en'))
+    expect(text).toContain('Entscheide mit den Schaltflächen unten.')
+    const kb = (f.calls.filter((c) => c.method === 'sendMessage').at(-1)!.params.reply_markup as { inline_keyboard: { text: string }[][] }).inline_keyboard[0]
+    expect(kb.map((b) => b.text)).toEqual(['Freigeben', 'Ablehnen'])
+    expect(post.lang).toBe('de')
+    expect(await handleTelegramUpdate(click({ messageId: post.message_id, text, data: `a:${nonce}` }), ctx(f))).toBe('approved')
+    expect(f.calls.filter((c) => c.method === 'sendMessage').at(-1)!.params.text).toBe('Freigegeben. Genau diese E-Mail darf versendet werden, einmal, innerhalb von 30 Minuten.')
+  })
+  it('too long for one message: the German dashboard pointer', async () => {
+    const f = fake()
+    const a = emailRequest({ to: ['tom@example.com'], cc: [], text: 'x'.repeat(5000) })
+    expect(await postApprovalToTelegramBot(a, 'de', f.deps)).toBe('too_long')
+    expect(String(f.calls.filter((c) => c.method === 'sendMessage')[0].params.text)).toContain('nur im Dashboard entschieden werden')
   })
 })

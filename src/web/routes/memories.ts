@@ -171,7 +171,7 @@ function openDeleteApproval(anchor: string): Approval | undefined {
 export function memoryDeleteDescription(row: MemoryRow, caller: string | undefined, lang: ApprovalLang): string {
   const snippet = row.content.replace(/\s+/g, ' ').trim().slice(0, 160)
   const more = row.content.length > 160 ? '...' : ''
-  if (lang === 'en') {
+  if (lang !== 'hu') {
     return [
       `Permanent deletion of memory #${row.id} (owner: ${row.agent_id ?? 'unknown'}, tier: ${row.category ?? '-'}, ${row.content.length} characters).`,
       `Starts with: "${snippet}${more}"`,

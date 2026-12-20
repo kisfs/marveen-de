@@ -23,7 +23,7 @@ import { renderAgentSpec } from './agent-create-spec.js'
 import { verifiedAgentSpec } from './approval-teams-card.js'
 import { renderVoiceAction, verifiedVoiceAction } from './voice-action-spec.js'
 import { probeDecisions, postDecision, getDecision, consumeDecision, mxdDashCall, type MxdDashCall } from './mxd-dash.js'
-import type { ApprovalLang } from './approval-texts.js'
+import { huOrEn, type ApprovalLang } from './approval-texts.js'
 
 /** One category's mxd row: kind and gate (never starting with MXD_RESERVED_KIND_PREFIX), the alert label, and what an
  *  alert says did not happen when the request was not approved. */
@@ -57,11 +57,11 @@ function gromzoRowText(approval: Approval, lang: ApprovalLang): string | null {
   if (!approval.content_hash) return null
   if (approval.category === 'agent_create') {
     const spec = verifiedAgentSpec(approval)
-    return spec ? renderAgentSpec(spec, approval.content_hash, lang) : null
+    return spec ? renderAgentSpec(spec, approval.content_hash, huOrEn(lang)) : null
   }
   if (approval.category === 'voice_action') {
     const spec = verifiedVoiceAction(approval)
-    return spec ? renderVoiceAction(spec, approval.content_hash, lang) : null
+    return spec ? renderVoiceAction(spec, approval.content_hash, huOrEn(lang)) : null
   }
   return null
 }

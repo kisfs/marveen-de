@@ -17,7 +17,7 @@ import { logger } from '../logger.js'
 import { canonicalJson } from './agent-create-spec.js'
 import { postApprovalToGromzo } from './agent-create-gromzo.js'
 import { VOICE_ACTION_CATEGORY, CONV_REF_RX, REQUESTER_RX, voiceActionTextProblem, renderVoiceAction, type VoiceActionSpec } from './voice-action-spec.js'
-import type { ApprovalLang } from './approval-texts.js'
+import { huOrEn, type ApprovalLang } from './approval-texts.js'
 
 export { VOICE_ACTION_CATEGORY, renderVoiceAction, type VoiceActionSpec } from './voice-action-spec.js'
 /** The owner decides at his own pace, as schedule_change. */
@@ -59,7 +59,7 @@ export function fileVoiceAction(requestedBy: string, body: unknown, lang: Approv
       SELECT agent_id FROM approvals WHERE category = ? AND status = 'pending' AND (timeout_at IS NULL OR timeout_at > ?)
     `).all(VOICE_ACTION_CATEGORY, now) as Array<{ agent_id: string }>
     if (open.length >= VOICE_ACTION_MAX_OPEN || open.filter((o) => o.agent_id === requestedBy).length >= VOICE_ACTION_MAX_OPEN_PER_REQUESTER) return false
-    createApproval({ id, agent_id: requestedBy, category: VOICE_ACTION_CATEGORY, action_description: renderVoiceAction(spec, hash, lang), action_payload: null, timeout_at: now + VOICE_ACTION_TIMEOUT_S, content_hash: hash })
+    createApproval({ id, agent_id: requestedBy, category: VOICE_ACTION_CATEGORY, action_description: renderVoiceAction(spec, hash, huOrEn(lang)), action_payload: null, timeout_at: now + VOICE_ACTION_TIMEOUT_S, content_hash: hash })
     getDb().prepare(`
       INSERT INTO voice_action_specs (approval_id, spec_json, content_hash, requested_by, created_at) VALUES (?, ?, ?, ?, ?)
     `).run(id, json, hash, requestedBy, now)

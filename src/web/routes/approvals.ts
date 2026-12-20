@@ -20,7 +20,7 @@ import { sendOwnerMessage, sendOwnerSlackDm, slackTargetFor, noticeTargetDrift }
 import { getEffectiveSettingValue } from '../../settings-store.js'
 import { mainBotToken, ownerDmVerdict, SLACK_CHUNK } from '../../slack-notify.js'
 import { reactionRoute, reactionsOn, repliesOn, dashboardOnlyLine, postReactionPrompt, startApprovalSlackSweeper, type RouteDeps } from '../approval-slack-route.js'
-import { OWNER_TEXT, formatExpiry, type ApprovalLang } from '../approval-texts.js'
+import { OWNER_TEXT, formatExpiry, huOrEn, type ApprovalLang } from '../approval-texts.js'
 import { approvalTextLang } from '../agent-text-lang.js'
 import { sendTelegramMessage, parseTelegramToken } from '../telegram.js'
 import { listAllAgentNames, isKnownAgent } from '../agent-config.js'
@@ -599,7 +599,7 @@ export async function tryHandleApprovals(ctx: RouteContext): Promise<boolean> {
       return listed.includes(reader)
     }
     const lang = approvalTextLang()
-    const r = await fileAgentSpecRequest(body, requestedBy, { setting: (k) => String(getEffectiveSettingValue(k) ?? ''), lang, vaultReadable })
+    const r = await fileAgentSpecRequest(body, requestedBy, { setting: (k) => String(getEffectiveSettingValue(k) ?? ''), lang: huOrEn(lang), vaultReadable })
     // AGENTCREATEPR3-1119 (Samu 81756, 1): the owner is asked on the channels, as for any server-filed request (the text
     // is the server's rendering of the stored spec). A delivery that fails does not undo the filing: the request stays
     // pending and can be decided on the dashboard; the failure is logged loudly.
@@ -627,7 +627,7 @@ export async function tryHandleApprovals(ctx: RouteContext): Promise<boolean> {
     const declared = typeof header === 'string' && /^[a-z0-9_-]{1,64}$/i.test(header) ? header : 'unknown'
     const requestedBy = ctx.auth?.kind === 'token' ? (ctx.auth.tokenAgent ?? claimedAgentOf(ctx.auth) ?? declared) : declared
     const lang = approvalTextLang()
-    const r = fileScheduleChange(body, requestedBy, lang)
+    const r = fileScheduleChange(body, requestedBy, huOrEn(lang))
     if (r.status === 201 && typeof r.body.approvalId === 'string') {
       try {
         const approval = getApproval(r.body.approvalId)

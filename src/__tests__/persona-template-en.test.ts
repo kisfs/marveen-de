@@ -153,11 +153,19 @@ describe('persona_template and the once-decided AGENT_TEXT_LANG (scripts/lib/per
     }
   })
 
-  it('LANGFALLBACKEN1209: first render for another language code (de) is English, and the key is en', () => {
+  it('LANGFALLBACKEN1209: first render for another language code (de) is English; LANGDE1209: the key keeps de', () => {
     expect(pick('CLAUDE.md.template', { lang: 'de', env: 'A=1\n' }, 'decide')).toBe('<dir>/templates/en/CLAUDE.md.template')
-    expect(envFile()).toBe('A=1\nAGENT_TEXT_LANG=en\n')
+    expect(envFile()).toBe('A=1\nAGENT_TEXT_LANG=de\n')
     expect(pick('SOUL.md.template', { dotLang: 'de\n', env: '' }, 'decide')).toBe('<dir>/templates/en/SOUL.md.template')
+    expect(envFile()).toBe('AGENT_TEXT_LANG=de\n')
+    // another code is still en in the key (there is no table in that language anywhere)
+    expect(pick('CLAUDE.md.template', { lang: 'fr', env: '' }, 'decide')).toBe('<dir>/templates/en/CLAUDE.md.template')
     expect(envFile()).toBe('AGENT_TEXT_LANG=en\n')
+  })
+
+  it('LANGDE1209: a later render of a de install reads the key as English and writes nothing', () => {
+    expect(pick('CLAUDE.md.template', { lang: 'de', env: 'AGENT_TEXT_LANG=de\n' }, 'decide')).toBe('<dir>/templates/en/CLAUDE.md.template')
+    expect(envFile()).toBe('AGENT_TEXT_LANG=de\n')
   })
 
   it('LANGFALLBACKEN1209: read only, a hand-set AGENT_TEXT_LANG=de is English', () => {

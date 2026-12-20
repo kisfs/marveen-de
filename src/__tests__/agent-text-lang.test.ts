@@ -36,8 +36,10 @@ describe('agentTextLang', () => {
     for (const v of ['de', 'fr']) {
       expect(agentTextLang(env(v), notRendered), v).toBe('en')
       expect(agentTextLangSetting(env(v)), v).toBe('en')
-      expect(approvalTextLang(env(v)), v).toBe('en')
     }
+    // LANGDE1209: the owner's approval texts have a German table; another code is English there too
+    expect(approvalTextLang(env('de'))).toBe('de')
+    expect(approvalTextLang(env('fr'))).toBe('en')
     expect(approvalTextLang(env('hu'))).toBe('hu')
     expect(approvalTextLang(env())).toBe('hu')
   })

@@ -60,7 +60,7 @@ const DESCRIPTION_CALL_MAX = 3_000
 // APPROVALTAGEN1108 (Samu 73350): in the language the owner's post is sent in (fileServerApproval reads it once).
 export function describeCall(agent: string, toolName: string, reason: string, serialized: string, lang: ApprovalLang): string {
   const fits = serialized.length <= DESCRIPTION_CALL_MAX
-  if (lang === 'en') {
+  if (lang !== 'hu') {
     const call = fits
       ? `\n${serialized}`
       : `\n(${serialized.length} characters; the full call is on the dashboard, in the approval's details)`

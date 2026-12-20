@@ -23,7 +23,7 @@ import { recordApprovalSlackPost, pendingApprovalSlackPosts, markApprovalSlackPo
   STANDING_DECISION_CATEGORIES, HASH_BOUND_APPROVAL_CATEGORIES, approvalResolvedBy, type Approval, type ApprovalEvidence } from '../db.js'
 import { logger } from '../logger.js'
 import { verifiedEnvelope, envelopeText } from '../approval-envelope.js'
-import { postApprovalPrompt, sweepOnce, slackCaller, type SlackCall, type ApprovalSlackPost, type Verdict, type ApprovalLang } from '../approval-slack.js'
+import { postApprovalPrompt, sweepOnce, slackCaller, approvalLangOf, huOrEn, type SlackCall, type ApprovalSlackPost, type Verdict, type ApprovalLang } from '../approval-slack.js'
 import { OWNER_TEXT, formatDecisionTime } from './approval-texts.js'
 import { UPDATE_REBASE_CATEGORY } from '../update-rebase-plan.js'
 
@@ -98,7 +98,7 @@ export async function reactionRoute(approval: Approval, serverFiled: boolean, de
   } else {
     const env = verifiedEnvelope(approval)
     if (env && approval.content_hash) {
-      content = envelopeText(env, approval.content_hash, lang)
+      content = envelopeText(env, approval.content_hash, huOrEn(lang))
       contentBasis = 'envelope'
     } else if (approval.category !== 'email_send') {
       content = approval.action_description
@@ -139,7 +139,7 @@ export const OWNER_EDITED_NOTICE = OWNER_TEXT.hu.editedNotice
 
 /** A post's language: the one it was made in (stored with it); absent = hu (every post from before it was stored). */
 function postLang(post: ApprovalSlackPost): ApprovalLang {
-  return post.lang === 'en' ? 'en' : 'hu'
+  return approvalLangOf(post.lang)
 }
 
 /** What the DM thread says after a decision, in the post's language. Pure + exported for tests. */
@@ -208,7 +208,7 @@ Promise<{ checked: number; waitS: number }> {
   const posts: ApprovalSlackPost[] = pendingApprovalSlackPosts().map((r) => ({
     approvalId: r.approval_id, channel: r.channel, ts: r.ts, textSha256: r.text_sha256, ownerUserId: r.owner_user_id, botUserId: r.bot_user_id,
     reactionMode: opts.reactions && r.reaction_mode !== 0, replyMode: opts.replies && r.reply_mode === 1, noticeTs: r.notice_ts,
-    lang: (r.lang === 'en' ? 'en' : 'hu') as ApprovalLang,
+    lang: approvalLangOf(r.lang),
   })).filter((p) => p.reactionMode || p.replyMode)
   const decisions: Array<Promise<void>> = []
   const r = await sweepOnce(call, posts, (p, v) => { decisions.push(decide(call, p, v, alert, opts.pageUrl ?? '')) }, (p) => markApprovalSlackPostChecked(p.approvalId))

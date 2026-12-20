@@ -33,7 +33,7 @@ import { logger } from '../logger.js'
 import { verifiedEnvelope, connectorFacts, type MailEnvelope } from '../approval-envelope.js'
 import { createChannelTokenVerifier, type ChannelTokenVerifier } from '../bot-channel-token.js'
 import { resolveTeamsTarget, type TeamsCreds, type sendTeamsMessage } from '../teams-send.js'
-import { formatDecisionTime, type ApprovalLang } from './approval-texts.js'
+import { formatDecisionTime, huOrEn, approvalLangOf, type ApprovalLang } from './approval-texts.js'
 
 export const APPROVAL_CARD_VERB = 'marveen-approval'
 export const CARD_TEXT_PREVIEW = 1500
@@ -150,7 +150,7 @@ const textBlock = (text: string, extra: Record<string, unknown> = {}) => ({ type
 /** The approval card, rendered from the verified envelope, or (AGENTCREATEPR3-1119) from the verified agent spec: the
  *  server's own text of the spec, whole (it is what the hash binds). Pure. */
 export function renderApprovalCard(approval: Approval, env: MailEnvelope | null, contentHash: string, expires: string, nonce: string, lang: ApprovalLang, spec?: AgentSpec): Card {
-  const t = T[lang]
+  const t = T[huOrEn(lang)]
   const action = (decision: 'approve' | 'reject', title: string, style: string) => ({
     type: 'Action.Execute', title, verb: APPROVAL_CARD_VERB, style, data: { approvalId: approval.id, decision, nonce },
   })
@@ -162,7 +162,7 @@ export function renderApprovalCard(approval: Approval, env: MailEnvelope | null,
     return card([
       textBlock(t.agentTitle, { weight: 'Bolder', size: 'Medium' }),
       { type: 'FactSet', facts: [{ title: t.agent, value: approval.agent_id }, { title: t.expires, value: expires }] },
-      textBlock(renderAgentSpec(spec, contentHash, lang), { fontType: 'Monospace' }),
+      textBlock(renderAgentSpec(spec, contentHash, huOrEn(lang)), { fontType: 'Monospace' }),
       textBlock(`${t.anchor}: ${contentHash}`, { isSubtle: true, size: 'Small' }),
     ])
   }
@@ -175,7 +175,7 @@ export function renderApprovalCard(approval: Approval, env: MailEnvelope | null,
   if (env.bcc && env.bcc.length > 0) facts.push({ title: t.bcc, value: env.bcc.join(', ') })
   if (env.account) facts.push({ title: t.account, value: String(env.account) })
   if (env.reply_to && env.reply_to.length > 0) facts.push({ title: t.replyTo, value: env.reply_to.join(' / ') })
-  facts.push(...connectorFacts(env, lang))
+  facts.push(...connectorFacts(env, huOrEn(lang)))
   if (env.render) facts.push({ title: t.render, value: env.render })
   if (env.body_format) facts.push({ title: t.format, value: env.body_format })
   if (env.html_sha256) facts.push({ title: 'HTML sha256', value: env.html_sha256 })
@@ -197,10 +197,10 @@ export type ResultKind = 'approved' | 'rejected' | 'expired' | 'already' | 'chan
 
 /** The card the click is answered with (it replaces the approval card). Pure. */
 export function renderResultCard(kind: ResultKind, lang: ApprovalLang, when: string, approvalId?: string, category?: string): Card {
-  const t = T[lang].result
+  const t = T[huOrEn(lang)].result
   const agent = category === 'agent_create'
-  const line = kind === 'approved' ? (agent ? T[lang].agentApproved(when) : t.approved(when)) : kind === 'rejected' ? t.rejected(when) : t[kind]
-  const body: unknown[] = [textBlock(agent ? T[lang].agentTitle : T[lang].title, { weight: 'Bolder' }), textBlock(line)]
+  const line = kind === 'approved' ? (agent ? T[huOrEn(lang)].agentApproved(when) : t.approved(when)) : kind === 'rejected' ? t.rejected(when) : t[kind]
+  const body: unknown[] = [textBlock(agent ? T[huOrEn(lang)].agentTitle : T[huOrEn(lang)].title, { weight: 'Bolder' }), textBlock(line)]
   if (approvalId) body.push(textBlock(approvalId, { isSubtle: true, size: 'Small' }))
   return { type: 'AdaptiveCard', $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', version: '1.4', body }
 }
@@ -221,7 +221,7 @@ export async function postApprovalCard(approval: Approval, route: Extract<CardRo
     return false
   }
   try {
-    const r = await deps.send(route.creds, stateDir, target.conversationId, (route.spec ? T[lang].agentFallback : T[lang].fallback)(approval.id), { card })
+    const r = await deps.send(route.creds, stateDir, target.conversationId, (route.spec ? T[huOrEn(lang)].agentFallback : T[huOrEn(lang)].fallback)(approval.id), { card })
     if (!r.messageId) {
       logger.warn({ approvalId: approval.id, status: r.status }, 'approval Teams card sent without an activity id: it cannot be bound, the decision stays on the dashboard')
       return false
@@ -278,11 +278,11 @@ export async function handleTeamsCardAction(authHeader: string | undefined, acti
   }
   const approvalId = data.approvalId
   const row = getApprovalTeamsCard(approvalId)
-  const lang: ApprovalLang = row?.lang === 'en' ? 'en' : 'hu'
+  const lang: ApprovalLang = approvalLangOf(row?.lang)
   const category = getApproval(approvalId)?.category
   const refuse = (reason: string): CardActionAnswer => {
     logger.warn({ approvalId, reason }, 'approval Teams card action REFUSED: nothing decided')
-    try { deps.alert(T[lang].alertRefused(reason, approvalId)) } catch { /* the log line stands */ }
+    try { deps.alert(T[huOrEn(lang)].alertRefused(reason, approvalId)) } catch { /* the log line stands */ }
     return { status: 200, body: { card: renderResultCard('notAccepted', lang, '', approvalId, category) } }
   }
   const tenant = creds.tenant.toLowerCase()
@@ -307,7 +307,7 @@ export async function handleTeamsCardAction(authHeader: string | undefined, acti
       return { status: 200, body: { card: renderResultCard('expired', lang, when, approvalId, category) } }
     case 'content_changed':
       logger.warn({ approvalId }, 'approval Teams card action: the request changed after the card; nothing decided')
-      try { deps.alert(T[lang].alertChanged(approvalId)) } catch { /* the log line stands */ }
+      try { deps.alert(T[huOrEn(lang)].alertChanged(approvalId)) } catch { /* the log line stands */ }
       return { status: 200, body: { card: renderResultCard('changed', lang, when, approvalId, category) } }
     default:
       return { status: 200, body: { card: renderResultCard(res.approval?.status === 'timeout' ? 'expired' : 'already', lang, when, approvalId, category) } }

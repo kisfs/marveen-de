@@ -34,7 +34,7 @@ const NO_ALT_KEYS_KEPT = 50
 /** Unsent owner signals kept for the retry; older ones are dropped and counted (Samu, #2821). */
 export const PENDING_SIGNALS_KEPT = 20
 
-type Lang = 'hu' | 'en'
+type Lang = 'hu' | 'en' | 'de'
 
 export interface RotationBackendDeps {
   check: () => Promise<RotationAction[]>
@@ -62,7 +62,7 @@ export function defaultRotationBackendDeps(): RotationBackendDeps {
     planLabel: (id) => readClaudePlans().find((p) => p.id === id)?.label ?? id,
     rotationOn: () => settingOn('CLAUDE_ROTATION_ENABLED'),
     now: () => Date.now(),
-    lang: () => (approvalTextLang() === 'en' ? 'en' : 'hu'),
+    lang: () => approvalTextLang(),
   }
 }
 
@@ -75,6 +75,9 @@ export function lineField(line: string, key: string): string {
 function rotateText(a: RotationAction, lang: Lang, targetLabel: string, sub: boolean): string {
   const f = (k: string) => lineField(a.line, k)
   const agent = f('agent')
+  if (lang === 'de') {
+    return `${sub ? `Sub-Agent ${agent}: ` : ''}Claude-Planwechsel: ${f('currentLabel')} (${f('currentPct')} %, ${f('trigger')}, wird in ${f('resetsInMin')} Min. zurückgesetzt) -> ${targetLabel}.${sub ? '' : ' Die Sitzung des Hauptagenten startet jetzt neu.'}`
+  }
   return lang === 'en'
     ? `${sub ? `Sub-agent ${agent}: ` : ''}Claude plan switch: ${f('currentLabel')} (${f('currentPct')}%, ${f('trigger')}, resets in ${f('resetsInMin')} min) -> ${targetLabel}.${sub ? '' : ' The main session restarts now.'}`
     : `${sub ? `Al-ügynök (${agent}): ` : ''}Claude-plan váltás: ${f('currentLabel')} (${f('currentPct')}%, ${f('trigger')}, reset ${f('resetsInMin')} perc múlva) -> ${targetLabel}.${sub ? '' : ' A fő munkamenet most újraindul.'}`
@@ -82,6 +85,9 @@ function rotateText(a: RotationAction, lang: Lang, targetLabel: string, sub: boo
 
 function noAltText(a: RotationAction, lang: Lang, sub: boolean): string {
   const f = (k: string) => lineField(a.line, k)
+  if (lang === 'de') {
+    return `${sub ? `Sub-Agent ${f('agent')}: ` : ''}Der Claude-Plan ${f('currentLabel')} steht bei ${f('currentPct')} % (${f('trigger')}, wird in ${f('resetsInMin')} Min. zurückgesetzt), und es gibt keinen registrierten Plan, auf den gewechselt werden kann.`
+  }
   return lang === 'en'
     ? `${sub ? `Sub-agent ${f('agent')}: ` : ''}the Claude plan ${f('currentLabel')} is at ${f('currentPct')}% (${f('trigger')}, resets in ${f('resetsInMin')} min), and there is no registered plan to switch to.`
     : `${sub ? `Al-ügynök (${f('agent')}): ` : ''}a(z) ${f('currentLabel')} Claude-plan ${f('currentPct')}%-on áll (${f('trigger')}, reset ${f('resetsInMin')} perc múlva), és nincs regisztrált plan, amire váltani lehetne.`
@@ -89,8 +95,9 @@ function noAltText(a: RotationAction, lang: Lang, sub: boolean): string {
 
 function fleetText(a: RotationAction, lang: Lang): string {
   const failed = lineField(a.line, 'failed')
-  const head = lang === 'en' ? `Claude plan fleet step: ${a.line}` : `Claude-plan flotta-lépés: ${a.line}`
+  const head = lang === 'de' ? `Planrotation (Flotte): ${a.line}` : lang === 'en' ? `Claude plan fleet step: ${a.line}` : `Claude-plan flotta-lépés: ${a.line}`
   if (!failed || failed === '-' || failed === 'none') return head
+  if (lang === 'de') return `${head}\nNicht neu gestartet, bitte prüfen: ${failed}`
   return lang === 'en'
     ? `${head}\nNot restarted, needs a look: ${failed}`
     : `${head}\nNem indult újra, beavatkozás kell: ${failed}`
@@ -98,12 +105,14 @@ function fleetText(a: RotationAction, lang: Lang): string {
 
 function failText(lang: Lang, agentId: string, status: number, payload: Record<string, unknown>): string {
   const err = typeof payload.error === 'string' ? payload.error : JSON.stringify(payload)
+  if (lang === 'de') return `Der Claude-Planwechsel für ${agentId} ist FEHLGESCHLAGEN (HTTP ${status}): ${err}`
   return lang === 'en'
     ? `Claude plan switch for ${agentId} FAILED (HTTP ${status}): ${err}`
     : `A(z) ${agentId} Claude-plan váltása NEM sikerült (HTTP ${status}): ${err}`
 }
 
 function droppedText(lang: Lang, n: number): string {
+  if (lang === 'de') return `${n} frühere Meldung(en) der Claude-Planrotation konnten nicht zugestellt werden und wurden verworfen (nur die letzten ${PENDING_SIGNALS_KEPT} werden aufbewahrt).`
   return lang === 'en'
     ? `${n} earlier Claude plan rotation signal(s) could not be delivered and were dropped (only the last ${PENDING_SIGNALS_KEPT} are kept).`
     : `A Claude-plan rotáció ${n} korábbi jelzése nem ért célba, és kiesett a sorból (csak az utolsó ${PENDING_SIGNALS_KEPT} marad meg).`
@@ -233,6 +242,7 @@ export function staleCheckAlert(input: {
   if (nowMs - last <= ROTATION_STALE_AFTER_MS) return null
   if (backend?.staleAlertAt !== undefined && backend.staleAlertAt >= last) return null
   const min = Math.round((nowMs - last) / 60_000)
+  if (lang === 'de') return `Die Prüfung der Claude-Planrotation ist seit ${min} Minuten nicht gelaufen (die Rotation ist aktiviert). Ein aufgebrauchter Plan wird erst gewechselt, wenn sie wieder läuft.`
   return lang === 'en'
     ? `The Claude plan rotation check has not run for ${min} minutes (rotation is on). An exhausted plan would not be switched until it runs again.`
     : `A Claude-plan rotáció ellenőrzése ${min} perce nem futott le (a rotáció be van kapcsolva). Egy kimerült plant addig nem vált le.`

@@ -71,15 +71,20 @@ agent_text_lang_decide() {
   [ -n "$lang" ] || lang="$(head -1 "$dir/.lang" 2>/dev/null | tr -d '[:space:]')"
   # LANGFALLBACKEN1209: English for en AND for any other language code (de, ...): there is no template in that language,
   # and its reader does not understand Hungarian. Hungarian for hu, nothing set, or a value that is not a language code.
+  # LANGDE1209: de is KEPT in the key (the owner's approval texts have a German table, src/web/agent-text-lang.ts
+  # approvalTextLang); everything else reads it as en (_atl_read), so the render below is the English one.
+  local key raw="$lang"
   case "$lang" in
     hu) lang=hu ;;
     [a-z][a-z]) if [ -f "$dir/templates/en/CLAUDE.md.template" ]; then lang=en; else lang=hu; fi ;;
     *) lang=hu ;;
   esac
+  key="$lang"
+  if [ "$raw" = de ] && [ "$lang" = en ]; then key=de; fi
   if [ -f "$dir/.env" ]; then
     # A last line without a newline would swallow the key.
     [ -s "$dir/.env" ] && [ -n "$(tail -c1 "$dir/.env")" ] && printf '\n' >> "$dir/.env"
-    printf 'AGENT_TEXT_LANG=%s\n' "$lang" >> "$dir/.env"
+    printf 'AGENT_TEXT_LANG=%s\n' "$key" >> "$dir/.env"
   fi
   printf '%s' "$lang"
 }

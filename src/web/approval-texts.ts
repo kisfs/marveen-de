@@ -8,26 +8,30 @@ import type { ApprovalLang } from '../approval-slack.js'
 import { APP_TZ } from '../config.js'
 
 export type { ApprovalLang }
+export { huOrEn, approvalLangOf } from '../approval-slack.js'
 
-/** The expiry as the owner reads it: hu exactly as before; en a medium date and a short time, the same zone. */
+/** LANGDE1209: the locale of each owner-text language (hu and en exactly as before). */
+const LOCALE: Record<ApprovalLang, string> = { hu: 'hu-HU', en: 'en-GB', de: 'de-DE' }
+
+/** The expiry as the owner reads it: hu exactly as before; en and de a medium date and a short time, the same zone. */
 export function formatExpiry(timeoutAt: number | null | undefined, lang: ApprovalLang): string {
-  if (!timeoutAt) return lang === 'en' ? 'none' : 'nincs'
+  if (!timeoutAt) return lang === 'en' ? 'none' : lang === 'de' ? 'keine' : 'nincs'
   const d = new Date(timeoutAt * 1000)
-  return lang === 'en'
-    ? d.toLocaleString('en-GB', { timeZone: APP_TZ, dateStyle: 'medium', timeStyle: 'short' })
+  return lang !== 'hu'
+    ? d.toLocaleString(LOCALE[lang], { timeZone: APP_TZ, dateStyle: 'medium', timeStyle: 'short' })
     : d.toLocaleString('hu-HU', { timeZone: APP_TZ })
 }
 
 /** A wall-clock moment in an owner alert (the notify.ts tamper alerts): hu exactly as before. */
 export function formatMoment(d: Date, lang: ApprovalLang): string {
-  return lang === 'en'
-    ? d.toLocaleString('en-GB', { timeZone: APP_TZ, dateStyle: 'medium', timeStyle: 'medium' })
+  return lang !== 'hu'
+    ? d.toLocaleString(LOCALE[lang], { timeZone: APP_TZ, dateStyle: 'medium', timeStyle: 'medium' })
     : d.toLocaleString('hu-HU', { timeZone: APP_TZ })
 }
 
 /** The time of a decision in the DM thread (hours:minutes), in APP_TZ. */
 export function formatDecisionTime(d: Date, lang: ApprovalLang): string {
-  return d.toLocaleTimeString(lang === 'en' ? 'en-GB' : 'hu-HU', { hour: '2-digit', minute: '2-digit', timeZone: APP_TZ })
+  return d.toLocaleTimeString(LOCALE[lang], { hour: '2-digit', minute: '2-digit', timeZone: APP_TZ })
 }
 
 export const OWNER_TEXT = {
@@ -107,6 +111,47 @@ export const OWNER_TEXT = {
       `[WARNING] The Slack user id that approves requests changed: ${before} -> ${after ?? '(none)'} (${when}).`,
       'From now on your Slack reaction does not approve requests.',
       'If you did not change it, set it back under Dashboard -> Settings -> SLACK_OWNER_USER_ID, and say so.',
+    ].join('\n'),
+  },
+  // LANGDE1209: German (masikclaudebarat draft, blind back-translation checked). The decide lines name the English
+  // words that decide on a de post (replyWord: every language but hu gets them), NOT the Hungarian ones: a German
+  // owner does not understand those. German decide words are an open security decision (APPROVE_WORDS_*).
+  de: {
+    requestTag: '[FREIGABE NÖTIG]',
+    chatApprovedTag: '[IM CHAT FREIGEGEBEN]',
+    expires: 'Läuft ab',
+    decideOnDashboard: (id: string) => `Entscheiden: Dashboard -> Freigaben (ID: ${id})`,
+    chatApprovedBy: (messageId: string) => `Freigegeben durch: deine Chat-Nachricht (Nachrichten-ID: ${messageId})`,
+    nothingToDo: 'Du musst nichts weiter tun, das ist nur zur Info.',
+    logOnDashboard: (id: string) => `Nachweis: Dashboard -> Freigaben (ID: ${id})`,
+    decideLine: {
+      reaction: 'Zum Entscheiden: Reagiere auf diese Nachricht mit ✅ (freigeben) oder ❌ (ablehnen). Nur deine Reaktion zählt, und nur solange diese Nachricht unverändert ist.',
+      reply: 'Zum Entscheiden: Antworte auf diese Nachricht mit approve oder go (freigeben) oder mit reject oder no (ablehnen). Nur deine Antwort zählt, und nur solange diese Nachricht unverändert ist.',
+      both: 'Zum Entscheiden: Antworte auf diese Nachricht mit approve oder go (freigeben) oder mit reject oder no (ablehnen), oder reagiere mit ✅ / ❌. Nur deine Antwort oder Reaktion zählt, und nur solange diese Nachricht unverändert ist.',
+    },
+    orOnDashboard: (pageUrl: string, id: string) => `Oder im Dashboard: ${pageUrl} (ID: ${id})`,
+    dashboardOnly: (reason: string) => `Für diese Anfrage ist die Freigabe über Slack nicht verfügbar (${reason}); entscheide im Dashboard.`,
+    teamsCardOnly: (reason: string) => `Für diese Anfrage ist die Freigabe über Teams nicht verfügbar (${reason}); entscheide im Dashboard.`,
+    agentCreateTooLong: (id: string, url: string) => `Es liegt eine Freigabe-Anfrage für einen neuen Agenten vor (${id}). Sie ist zu lang für Slack, bitte entscheide im Dashboard: ${url}`,
+    scheduleChangeTooLong: (id: string, url: string) => `Es liegt eine Freigabe-Anfrage für die Änderung einer geplanten Aufgabe vor (${id}). Sie ist zu lang für Slack, bitte entscheide im Dashboard: ${url}`,
+    result: { approved: 'Freigegeben', rejected: 'Abgelehnt' },
+    editedNotice: 'Eine bearbeitete Nachricht zählt nicht als Entscheidung. Wenn du entschieden hast, schreib es noch einmal: approve oder reject.',
+    refusedFeedback: (when: string, reason: string) => `Die Anfrage wurde abgelehnt (${when}), weil deine Entscheidung nicht verarbeitet werden konnte (${reason}). Wenn du freigeben wolltest, lass die Anfrage neu stellen.`,
+    unchangedFeedback: (when: string) => `Die Anfrage war nicht mehr offen (abgelaufen oder anderswo entschieden), daher hat sich nichts geändert (${when}).`,
+    replyFeedback: (result: string, when: string, ts: string) => `${result} (${when}, auf deine Nachricht von ${ts} hin).`,
+    notMeant: (pageUrl: string) => ` Falls du das nicht gemeint hast, sieh hier nach: ${pageUrl}`,
+    reactionFeedback: (result: string, when: string) => `${result} (${when}, Slack-Reaktion).`,
+    alertReplyUsed: (id: string) => `[WARNUNG] Eine Slack-Antwort hatte bereits eine andere Anfrage entschieden, daher wurde diese Anfrage abgelehnt (ID: ${id}).`,
+    alertRefused: (reason: string, id: string) => `[WARNUNG] Eine Slack-Freigabe konnte nicht verarbeitet werden (${reason}), daher wurde die Anfrage abgelehnt (ID: ${id}).`,
+    targetChanged: (before: string, after: string, when: string) => [
+      `[WARNUNG] Der Slack-Empfänger (Kanal oder Person) für deine Benachrichtigungen und Freigabe-Anfragen wurde geändert: ${before} -> ${after || '(keins)'} (${when}).`,
+      'Neue Anfragen kommen ab jetzt nicht mehr in diesem Chat an.',
+      'Wenn du das nicht geändert hast, stell es unter Dashboard -> Einstellungen -> NOTIFY_SLACK_TARGET wieder zurück und sag Bescheid.',
+    ].join('\n'),
+    ownerChanged: (before: string, after: string | null, when: string) => [
+      `[WARNUNG] Die Slack-Benutzer-ID, die Anfragen freigeben darf, wurde geändert: ${before} -> ${after ?? '(keine)'} (${when}).`,
+      'Ab jetzt gibt deine Slack-Reaktion keine Anfragen mehr frei.',
+      'Wenn du das nicht geändert hast, stell es unter Dashboard -> Einstellungen -> SLACK_OWNER_USER_ID wieder zurück und sag Bescheid.',
     ].join('\n'),
   },
 }

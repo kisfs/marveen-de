@@ -119,7 +119,15 @@ export const REJECT_WORDS: ReadonlySet<string> = new Set(['nem', 'elutasítom'])
 export const APPROVE_WORDS_EN: ReadonlySet<string> = new Set(['approve', 'go'])
 export const REJECT_WORDS_EN: ReadonlySet<string> = new Set(['reject', 'no'])
 /** The language a post was made in (stored with it): the words its owner was told decide. */
-export type ApprovalLang = 'hu' | 'en'
+export type ApprovalLang = 'hu' | 'en' | 'de'
+/** LANGDE1209: a stored post language as served: en and de as stored, anything else (NULL: every older row) hu. */
+export function approvalLangOf(v: unknown): ApprovalLang {
+  return v === 'en' || v === 'de' ? v : 'hu'
+}
+/** LANGDE1209: the language of a text that has no German table yet: Hungarian for hu, English for every other. */
+export function huOrEn(lang: ApprovalLang): 'hu' | 'en' {
+  return lang === 'hu' ? 'hu' : 'en'
+}
 /** A typed decision counts only this long after it was written, and only if it is still the owner's last word there. */
 export const REPLY_SETTLE_S = 30
 
@@ -130,8 +138,9 @@ export const REPLY_SETTLE_S = 30
 export function replyWord(text: unknown, lang: ApprovalLang): 'approved' | 'rejected' | null {
   if (typeof text !== 'string') return null
   const t = text.normalize('NFC').replace(/\s+/gu, ' ').trim().replace(/[.!]+$/u, '').trim().toLocaleLowerCase('hu-HU')
-  if (APPROVE_WORDS.has(t) || (lang === 'en' && APPROVE_WORDS_EN.has(t))) return 'approved'
-  if (REJECT_WORDS.has(t) || (lang === 'en' && REJECT_WORDS_EN.has(t))) return 'rejected'
+  // LANGDE1209: a de post's decide line names the English words, so they decide there too (no German words: C2).
+  if (APPROVE_WORDS.has(t) || (lang !== 'hu' && APPROVE_WORDS_EN.has(t))) return 'approved'
+  if (REJECT_WORDS.has(t) || (lang !== 'hu' && REJECT_WORDS_EN.has(t))) return 'rejected'
   return null
 }
 
@@ -170,7 +179,7 @@ function byOwner(m: Msg, owner: string): boolean {
 /** What the owner's deciding message [d] gives now. */
 function fromDeciding(d: Msg, post: ApprovalSlackPost, binding: Binding, nowS: number): Verdict {
   if (d.edited !== undefined) return { kind: 'notice', reason: 'owner_edited' }
-  const word = replyWord(d.text, post.lang === 'en' ? 'en' : 'hu')
+  const word = replyWord(d.text, approvalLangOf(post.lang))
   if (!word || typeof d.ts !== 'string') return { kind: 'none' }
   // a decision word still inside its settle time: nothing decides yet, a reaction neither (see checkPost)
   if (Number(d.ts) > nowS - REPLY_SETTLE_S) return { kind: 'none', pending: true }
