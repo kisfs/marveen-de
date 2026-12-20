@@ -66,10 +66,11 @@ export function inProcessAlertText(text: string): string {
 
 /** The block's content for stored items, "⟦i/N #nonce label⟧ text ⟦/i #nonce⟧", the items joined by a newline. An item
  *  may hold its own line breaks (neutralizeStoredText): the marks with the nonce bound an item, not the lines. */
-export function frameStoredItems(texts: readonly string[], nonce: string, lang: 'hu' | 'en'): string {
+export function frameStoredItems(texts: readonly string[], nonce: string, lang: 'hu' | 'en' | 'de'): string {
   if (!NONCE_RE.test(nonce)) throw new Error('owner-alert frame: bad nonce')
   const n = texts.length
-  const label = lang === 'en' ? 'stored alert, its source cannot be checked on this machine' : 'tárolt riasztás, a forrása a gépen nem ellenőrizhető'
+  const label = lang === 'de' ? 'gespeicherte Warnung, ihre Quelle lässt sich auf diesem Rechner nicht prüfen' // LANGDESYNC1220
+    : lang === 'en' ? 'stored alert, its source cannot be checked on this machine' : 'tárolt riasztás, a forrása a gépen nem ellenőrizhető'
   return texts.map((t, i) => `${MARK_OPEN}${i + 1}/${n} #${nonce} ${label}${MARK_CLOSE} ${neutralizeStoredText(t)} ${MARK_OPEN}/${i + 1} #${nonce}${MARK_CLOSE}`).join('\n')
 }
 

@@ -43,7 +43,6 @@ import { startMessageRouter } from './web/message-router.js'
 import { countDashboardUsers, createAgentMessage } from './db.js'
 import { gromzoLiveFileSink, setGromzoLiveSink, setOwnerChatMissingSink, setOwnerRelayLang, setOwnerRelaySink } from './notify.js'
 import { approvalTextLang } from './web/agent-text-lang.js'
-import { huOrEn } from './approval-slack.js'
 import { ownerAlertRelaySink } from './web/owner-alert-relay.js'
 import { startUpdateChecker } from './web/update-checker.js'
 import { startScheduleRunner, startHeartbeatGapGuard } from './web/schedule-runner.js'
@@ -596,7 +595,7 @@ export function startWebServer(port = 3420): http.Server {
   if (!servicesOff) setOwnerRelaySink(ownerAlertRelaySink)
   // SLACKNOTIFYGROMZO1218: the sweep's Gromzo verdict, recorded for scripts/notify.sh (NOTIFY_GROMZO=on).
   if (!servicesOff) setGromzoLiveSink(gromzoLiveFileSink)
-  setOwnerRelayLang(() => huOrEn(approvalTextLang()))
+  setOwnerRelayLang(() => approvalTextLang())
   // GROMZONOPROVIDER1108: update.sh's provider migration leaves a marker; the owner hears it once, through the main
   // agent (the install now talks through Gromzo). The marker is renamed after the notice, so it is said once.
   if (!servicesOff) {

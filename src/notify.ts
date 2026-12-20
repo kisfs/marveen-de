@@ -57,7 +57,7 @@ export async function deliverWithSlack(
   if (gromzoMode === 'on' && gromzo(markIfTestRun(text), false)) return true
   const viaGromzo = (why: GromzoMissReason): boolean => {
     if (gromzoMode !== 'fallback') return false
-    let lang: 'hu' | 'en' = 'hu'
+    let lang: 'hu' | 'en' | 'de' = 'hu'
     try { lang = relayLang() } catch { /* the default */ }
     if (!gromzo(markIfTestRun(`(${GROMZO_MISS_NOTE[why][lang]}) ${text}`), true)) return false
     logger.warn({ kind, why }, 'Ertesites a Gromzon at ment ki (NOTIFY_GROMZO=fallback)')
@@ -107,12 +107,13 @@ type GromzoRelay = (text: string, keepWhenDown: boolean) => boolean
 
 /** Why the chain did not deliver, said in front of a notification the Gromzo fallback carries (agent-text language). */
 type GromzoMissReason = 'no_target' | 'no_target_telegram_failed' | 'slack_module' | 'slack_failed' | 'slack_and_telegram_failed'
-const GROMZO_MISS_NOTE: Record<GromzoMissReason, { hu: string; en: string }> = {
-  no_target: { hu: 'Nincs Slack-cél, a Telegram-tartalék ki van kapcsolva.', en: 'No Slack target, and the Telegram fallback is off.' },
-  no_target_telegram_failed: { hu: 'Nincs Slack-cél, és a Telegram-küldés nem ment ki.', en: 'No Slack target, and the Telegram send failed.' },
-  slack_module: { hu: 'A Slack-értesítés nem ment ki: a Slack-modul nem tölthető be.', en: 'The Slack notification failed: the Slack module did not load.' },
-  slack_failed: { hu: 'A Slack-értesítés nem ment ki.', en: 'The Slack notification failed.' },
-  slack_and_telegram_failed: { hu: 'A Slack-értesítés nem ment ki, és a Telegram-tartalék sem.', en: 'The Slack notification failed, and so did the Telegram fallback.' },
+// LANGDESYNC1220: de for the German edition (relayLang serves de only there).
+const GROMZO_MISS_NOTE: Record<GromzoMissReason, { hu: string; en: string; de: string }> = {
+  no_target: { hu: 'Nincs Slack-cél, a Telegram-tartalék ki van kapcsolva.', en: 'No Slack target, and the Telegram fallback is off.', de: 'Kein Slack-Ziel, und die Telegram-Reserve ist ausgeschaltet.' },
+  no_target_telegram_failed: { hu: 'Nincs Slack-cél, és a Telegram-küldés nem ment ki.', en: 'No Slack target, and the Telegram send failed.', de: 'Kein Slack-Ziel, und der Versand über Telegram ist gescheitert.' },
+  slack_module: { hu: 'A Slack-értesítés nem ment ki: a Slack-modul nem tölthető be.', en: 'The Slack notification failed: the Slack module did not load.', de: 'Die Slack-Benachrichtigung ist gescheitert: Das Slack-Modul ließ sich nicht laden.' },
+  slack_failed: { hu: 'A Slack-értesítés nem ment ki.', en: 'The Slack notification failed.', de: 'Die Slack-Benachrichtigung ist gescheitert.' },
+  slack_and_telegram_failed: { hu: 'A Slack-értesítés nem ment ki, és a Telegram-tartalék sem.', en: 'The Slack notification failed, and so did the Telegram fallback.', de: 'Die Slack-Benachrichtigung ist gescheitert, und die Telegram-Reserve ebenfalls.' },
 }
 
 /**
@@ -270,8 +271,8 @@ export type OwnerRelaySender = typeof OWNER_ALERT_SENDER_ID | typeof NOTIFY_SCRI
 type OwnerRelaySink = (from: OwnerRelaySender, content: string) => boolean
 let ownerRelaySink: OwnerRelaySink | null = null
 // The agent-text language of the install (AGENT_TEXT_LANG, else DASHBOARD_LANG): a test seam; the dashboard sets it.
-let relayLang: () => 'hu' | 'en' = () => 'hu'
-export function setOwnerRelayLang(fn: () => 'hu' | 'en'): void {
+let relayLang: () => 'hu' | 'en' | 'de' = () => 'hu'
+export function setOwnerRelayLang(fn: () => 'hu' | 'en' | 'de'): void {
   relayLang = fn
 }
 
@@ -425,9 +426,11 @@ function setAsideOversized(name: string, file: string): boolean {
   const now = Date.now()
   if (now - (lastOverflowSignalAt.get(name) ?? 0) >= OVERFLOW_SIGNAL_MS) {
     lastOverflowSignalAt.set(name, now)
-    let lang: 'hu' | 'en' = 'hu'
+    let lang: 'hu' | 'en' | 'de' = 'hu'
     try { lang = relayLang() } catch { /* the default */ }
-    relayOwnerViaMainAgent(lang === 'en'
+    relayOwnerViaMainAgent(lang === 'de'
+      ? `Eine Datei mit wartenden Warnungen (${name}) ist größer als 1 MiB geworden, deshalb wurden die Warnungen darin nicht weitergeleitet; die Datei liegt jetzt als ${name}.overflow beiseite.`
+      : lang === 'en'
       ? `A file of waiting alerts (${name}) grew over 1 MiB, so the alerts in it were not forwarded; the file is set aside as ${name}.overflow.`
       : `Egy várakozó riasztásokat tartalmazó fájl (${name}) 1 MiB-nál nagyobb lett, ezért a benne lévő riasztásokat nem továbbítottam; a fájlt ${name}.overflow néven félretettem.`)
   }
@@ -487,7 +490,7 @@ function finishKept(file: string, rest: string[]): void {
 export function flushGromzoPendingOwnerAlerts(): number {
   const sink = ownerRelaySink
   if (!sink || pendingCheck()) return 0
-  let lang: 'hu' | 'en' = 'hu'
+  let lang: 'hu' | 'en' | 'de' = 'hu'
   try { lang = relayLang() } catch { /* the default */ }
   let carried = 0
   // NOTIFYOWNMEMQ1219 (Dani 46709 2): the dashboard's own held alerts first, each on the in-process path (no label, no
