@@ -33,6 +33,20 @@ import {
   type PromptRecipes, strictPromptRecipesEn, SKILL_SECTION_HEADING_EN, buildSkillSectionEn, buildClaudeMdPromptEn, timeHandlingSectionEn,
   buildSoulPromptEn, buildSkillPromptEn, PRECOMPACT_PROMPT_EN_TPL, fleetBaseRulesEn, compactLinesEn,
 } from './agent-scaffold-en.js'
+import {
+  ROSTER_TEXT_DE, buildMcpListChannelBodyDe, buildMcpListChannelShortBodyDe, buildAutonomyBodyDe, buildEvidenceBodyDe, buildMessageCloseBodyDe,
+  buildBackgroundCheckpointBodyDe, buildPaneAtEscapeBodyDe, buildSkillsPathTrapBodyDe, buildSystemDirectiveAuthBodyDe, buildAgentIdHeaderBodyDe,
+  buildMemorySearchLabelBodyDe, buildMemoryFactChangeBodyDe, buildFleetAuthBodyDe, buildStrictApiBodyDe, buildApiHelperBodyDe,
+  strictPromptRecipesDe, buildSkillSectionDe, buildClaudeMdPromptDe, timeHandlingSectionDe,
+  buildSoulPromptDe, buildSkillPromptDe, PRECOMPACT_PROMPT_DE_TPL, fleetBaseRulesDe, compactLinesDe,
+} from './agent-scaffold-de.js'
+
+// LANGDE5B1220: the language of the generated sections: hu and en as agentTextLang() gives them, and de for the key
+// exactly de (ownerTextLang), the German edition's install. Checked BEFORE the en branch, since agentTextLang() serves
+// a de key as en.
+function scaffoldLang(): OwnerTextLang {
+  return ownerTextLang()
+}
 import { FLEET_ROSTER_BEGIN, PACKAGE_SHELL_PREFIX_TEXT, hasPackageManifestFile } from './agent-package/marker.js'
 import { EXTRA_HOOKS_DIR, EXTRA_HOOKS_FILE, EXTRA_HOOKS_SWITCH_KEY, applyExtraHookEntries, checkExtraHooksDigestState, extraHooksDigest, loadExtraHookEntries, type ExtraHookDeps, type ExtraHookEntry } from './extra-hook-entries.js'
 import { SENDER_ROLE_GATES_FILE } from './sender-role-gate-store.js'
@@ -148,6 +162,7 @@ export function claudeMdCompactEnabled(): boolean {
 // Every hard prohibition of the full body stays as a clause; recipes, measurements and rationale live in the details file.
 // The callers pass `id` only where the short text is true for the agent (helper verbs only for a helper agent).
 function compactLines(id: string, name: string): string[] {
+  if (scaffoldLang() === 'de') return compactLinesDe(id, name, name === MAIN_AGENT_ID, scaffoldFrags(name))
   if (agentTextLang() === 'en') return compactLinesEn(id, name, name === MAIN_AGENT_ID, scaffoldFrags(name))
   const memoryPath = 'A memória-könyvtáradat ne a mappanévből vezesd le: a rendszerprompt memória-útja a mérvadó, `readlink -f`-fel feloldva.'
   switch (id) {
@@ -238,7 +253,9 @@ function sectionBlock(claudeMdPath: string, begin: string, end: string, re: RegE
     return fullBlock
   }
   const heading = full.split('\n')[0].replace(/^#+\s*/, '')
-  const pointer = agentTextLang() === 'en'
+  const pointer = scaffoldLang() === 'de'
+    ? `Vollständiger Text: ${details}, Abschnitt „${heading}“.`
+    : agentTextLang() === 'en'
     ? `Full text: ${details}, section "${heading}".`
     : `Teljes szöveg: ${details}, "${heading}" szakasz.`
   return `${begin}\n${[...compactLines(id, name), pointer].join('\n')}\n${end}`
@@ -526,13 +543,16 @@ export function substituteTemplatePlaceholders(content: string, id: TemplateIden
 // existing agents' prompts Hungarian (a documented limit), and a later English wording reaches the English agents
 // through the "en:PreCompact" key of templates/retired-hook-prompts.json.
 export function localizeSettingsTemplate(raw: string): string {
-  if (agentTextLang() !== 'en') return raw
+  // LANGDE5B1220: a de install gets the German stock prompt the same way.
+  const lang = scaffoldLang()
+  if (lang === 'hu') return raw
+  const stock = lang === 'de' ? PRECOMPACT_PROMPT_DE_TPL : PRECOMPACT_PROMPT_EN_TPL
   try {
     const tpl = JSON.parse(raw) as { hooks?: Record<string, Array<{ hooks?: Array<{ type?: string; prompt?: unknown }> }>> }
     let swapped = false
     for (const group of tpl.hooks?.PreCompact ?? []) {
       for (const h of group.hooks ?? []) {
-        if (h.type === 'agent' && typeof h.prompt === 'string') { h.prompt = PRECOMPACT_PROMPT_EN_TPL; swapped = true }
+        if (h.type === 'agent' && typeof h.prompt === 'string') { h.prompt = stock; swapped = true }
       }
     }
     return swapped ? JSON.stringify(tpl, null, 2) + '\n' : raw
@@ -1089,10 +1109,12 @@ export function upgradeRetiredHookPrompts(
 // PERSONAESC1107 (EGM review): the retired stock prompts of the install's language. The file's plain event keys
 // ("PreCompact") are the Hungarian prompts; an "en:"-prefixed key ("en:PreCompact") holds the English ones. Never
 // cross-language: an English install upgrades only a retired English prompt, a Hungarian install only a Hungarian one.
-export function retiredHookPromptsFor(all: Record<string, string[]>, lang: 'hu' | 'en'): Record<string, string[]> {
+export function retiredHookPromptsFor(all: Record<string, string[]>, lang: OwnerTextLang): Record<string, string[]> {
   const out: Record<string, string[]> = {}
   for (const [key, list] of Object.entries(all)) {
     if (lang === 'en' && key.startsWith('en:')) out[key.slice(3)] = list
+    // LANGDE5B1220: a de install upgrades only a retired GERMAN stock prompt ("de:" keys; none yet).
+    else if (lang === 'de' && key.startsWith('de:')) out[key.slice(3)] = list
     else if (lang === 'hu' && !key.includes(':')) out[key] = list
   }
   return out
@@ -1181,7 +1203,7 @@ export function ensureAgentHooks(
     // #2200: an agent still on a stock prompt from an earlier template gets the
     // current one; an edited prompt stays. Before the header pass, so a stock
     // prompt is compared as it shipped.
-    const retiredPrompts = retiredHookPromptsFor(readRetiredHookPrompts(), agentTextLang())
+    const retiredPrompts = retiredHookPromptsFor(readRetiredHookPrompts(), scaffoldLang())
     if (upgradeRetiredHookPrompts(existingHooks, tplHooks, retiredPrompts)) changed = true
     // The add pass's blind spot also hides the task-state curl's X-Agent-Id header.
     if (upgradeTaskStateHeaderInHookPrompts(existingHooks)) changed = true
@@ -4176,6 +4198,7 @@ const MCPLIST_BLOCK_RE = new RegExp(
  * the tool/plugin side only.
  */
 export function buildMcpListChannelBody(): string {
+  if (scaffoldLang() === 'de') return buildMcpListChannelBodyDe()
   if (agentTextLang() === 'en') return buildMcpListChannelBodyEn()
   return [
     '## `claude mcp list` és gyerek-`claude` egy csatornát birtokló ügynökben',
@@ -4199,6 +4222,7 @@ export function buildMcpListChannelBody(): string {
 // Review on #3082: a channel-less agent has no poller of its own to lose, but a child started with a CLEARED
 // environment (env -i) loads the main agent's ~/.claude and bot folder, so it keeps this short form.
 export function buildMcpListChannelShortBody(): string {
+  if (scaffoldLang() === 'de') return buildMcpListChannelShortBodyDe()
   if (agentTextLang() === 'en') return buildMcpListChannelShortBodyEn()
   return [
     '## Gyerek-`claude` csatorna nélküli ügynökben',
@@ -4252,7 +4276,8 @@ const ROSTER_TEXT_HU: RosterText = {
 }
 
 export function buildFleetRosterBody(selfName: string): string {
-  const T = agentTextLang() === 'en' ? ROSTER_TEXT_EN : ROSTER_TEXT_HU
+  const sl = scaffoldLang()
+  const T = sl === 'de' ? ROSTER_TEXT_DE : sl === 'en' ? ROSTER_TEXT_EN : ROSTER_TEXT_HU
   let agentNames: string[]
   try {
     agentNames = listAgentNames()
@@ -4424,6 +4449,7 @@ function ownTokenConsume403(name: string): string {
 // `helper`: the recipes go through scripts/marveen-api.sh (agentUsesApiHelper: every agent whose settings do not deny
 // it). `strict`: the agent also has the "Dashboard-hívások a strict profilodban" section the level-1 text points at.
 export function buildAutonomyBody(name: string, helper = true, strict = false): string {
+  if (scaffoldLang() === 'de') return buildAutonomyBodyDe(name, helper, strict, scaffoldFrags(name))
   if (agentTextLang() === 'en') return buildAutonomyBodyEn(name, helper, strict, scaffoldFrags(name))
   const tokenPath = dashboardTokenPathFor(name)
   return [
@@ -4518,6 +4544,7 @@ export function buildAutonomyBody(name: string, helper = true, strict = false): 
 // senders check every recipient), and the paragraph then says so: the text
 // must stay true for the install it is written into.
 export function buildEvidenceBody(isMainAgent = false, mainLedger = mainAgentRecipientLedgerEnabled()): string {
+  if (scaffoldLang() === 'de') return buildEvidenceBodyDe(isMainAgent, mainLedger, scaffoldFrags(MAIN_AGENT_ID))
   if (agentTextLang() === 'en') return buildEvidenceBodyEn(isMainAgent, mainLedger, scaffoldFrags(MAIN_AGENT_ID))
   const gateParagraphs: string[] = isMainAgent && mainLedger
     ? [
@@ -4673,6 +4700,7 @@ const MSGCLOSE_BLOCK_RE = new RegExp(
 // token); the default keeps the zero-argument call shape. `helper`: the recipe goes through
 // scripts/marveen-api.sh (agentUsesApiHelper), the token never on a command line (VOICETOKENLEAK1101 PR-A1).
 export function buildMessageCloseBody(helper = true, name: string = MAIN_AGENT_ID): string {
+  if (scaffoldLang() === 'de') return buildMessageCloseBodyDe(helper, scaffoldFrags(name))
   if (agentTextLang() === 'en') return buildMessageCloseBodyEn(helper, scaffoldFrags(name))
   const tokenPath = dashboardTokenPathFor(name)
   return [
@@ -4752,6 +4780,7 @@ const BGCHECKPOINT_BLOCK_RE = new RegExp(
 )
 
 export function buildBackgroundCheckpointBody(): string {
+  if (scaffoldLang() === 'de') return buildBackgroundCheckpointBodyDe()
   if (agentTextLang() === 'en') return buildBackgroundCheckpointBodyEn()
   return [
     '## Hosszú háttér-munka: menet közbeni mentés, folytatás a mentett részből',
@@ -4815,6 +4844,7 @@ const PANEATESC_BLOCK_RE = new RegExp(
 )
 
 export function buildPaneAtEscapeBody(): string {
+  if (scaffoldLang() === 'de') return buildPaneAtEscapeBodyDe()
   if (agentTextLang() === 'en') return buildPaneAtEscapeBodyEn()
   return [
     '## Fordított perjel a kukac előtt a kapott szövegben',
@@ -4898,25 +4928,33 @@ export function cutSoulText(text: string): { kept: string; cut: boolean } {
 export function buildSoulBody(soul: string, forMain = false): string | null {
   const text = soul.replace(/\r\n?/g, '\n').trim()
   if (!text) return null
-  const en = agentTextLang() === 'en'
+  const sl = scaffoldLang()
+  const en = sl === 'en'
+  const de = sl === 'de'
   const { kept, cut } = cutSoulText(text)
   // A backslash before EVERY at-sign that does not follow a letter, a digit or a backslash (fail-closed, Dani #3276).
   // It covers the measured pane rule (line start, whitespace, ';') and the forms that were never measured (after a
   // quote, a backtick, a bracket, a brace, '<', a comma or '|'); an email address (after a letter) keeps its shape.
   const safe = kept.replace(/<!--/g, '<!- -').replace(SOUL_AT_FAILCLOSED_RX, '\\$&')
   const lines = forMain
-    ? (en
+    ? (de
+        ? [`## Persönlichkeit des Hauptagenten (${MAIN_AGENT_ID}, aus der SOUL.md im Root)`, '',
+            `Das ist eine Kopie der SOUL.md des Hauptagenten (${MAIN_AGENT_ID}), die bei jedem Start aufgefrischt wird. Sie beschreibt nur den Hauptagenten: Ein Agent mit eigener CLAUDE.md folgt dem Persönlichkeitsblock in seiner eigenen Datei, nicht diesem. Ein Backslash vor einem At-Zeichen gehört nicht zum Original.`]
+        : en
         ? [`## Personality of the main agent (${MAIN_AGENT_ID}, from the root SOUL.md)`, '',
             `This is a copy of the main agent's (${MAIN_AGENT_ID}) SOUL.md, refreshed at every start. It describes the main agent only: an agent with its own CLAUDE.md follows the personality block in that file, not this one. A backslash before an at-sign is not part of the original.`]
         : [`## A fő ügynök személyisége (${MAIN_AGENT_ID}, a gyökér SOUL.md-ből)`, '',
             `Ez a fő ügynök (${MAIN_AGENT_ID}) SOUL.md-jének másolata, minden induláskor frissül. Csak a fő ügynököt írja le: akinek saját CLAUDE.md-je van, az a saját fájljában álló személyiség-blokkot követi, nem ezt. A kukac előtti fordított perjel nem része az eredetinek.`])
-    : (en
+    : (de
+        ? ['## Persönlichkeit (aus der SOUL.md)', '',
+            'Das ist eine Kopie deiner SOUL.md, die bei jedem Start aufgefrischt wird: Eine Änderung erreicht dich beim nächsten Start. Ein Backslash vor einem At-Zeichen gehört nicht zum Original.']
+        : en
         ? ['## Personality (from SOUL.md)', '',
             'This is a copy of your SOUL.md, refreshed at every start: an edit reaches you at your next start. A backslash before an at-sign is not part of the original.']
         : ['## Személyiség (a SOUL.md-ből)', '',
             'Ez a SOUL.md-d másolata, minden induláskor frissül: a szerkesztés a következő indulásodkor ér ide. A kukac előtti fordított perjel nem része az eredetinek.'])
   lines.push('', safe)
-  if (cut) lines.push('', en ? `[SOUL.md is longer than ${SOUL_MAX_CHARS} characters: the rest is not loaded.]` : `[A SOUL.md hosszabb ${SOUL_MAX_CHARS} karakternél: a többi nem töltődik be.]`)
+  if (cut) lines.push('', de ? `[Die SOUL.md ist länger als ${SOUL_MAX_CHARS} Zeichen: Der Rest wird nicht geladen.]` : en ? `[SOUL.md is longer than ${SOUL_MAX_CHARS} characters: the rest is not loaded.]` : `[A SOUL.md hosszabb ${SOUL_MAX_CHARS} karakternél: a többi nem töltődik be.]`)
   return lines.join('\n')
 }
 
@@ -5052,7 +5090,7 @@ const FLEET_BASE_RULES_BLOCK_RE = new RegExp(
 /** The marked fleet base rules block for `name`, rendered with its own name and current token path. */
 export function fleetBaseRulesBlock(name: string, driveFolder: string): string {
   const body = renderFleetBaseRules({
-    agentName: name, lang: agentTextLang(), helper: agentUsesApiHelper(name), tokenPath: dashboardTokenPathFor(name), driveFolder,
+    agentName: name, lang: scaffoldLang(), helper: agentUsesApiHelper(name), tokenPath: dashboardTokenPathFor(name), driveFolder,
   })
   return `${FLEET_BASE_RULES_BEGIN}\n${body}\n${FLEET_BASE_RULES_END}`
 }
@@ -5155,6 +5193,7 @@ const SKILLS_TRAP_BLOCK_RE = new RegExp(
 )
 
 export function buildSkillsPathTrapBody(name: string): string {
+  if (scaffoldLang() === 'de') return buildSkillsPathTrapBodyDe(name === MAIN_AGENT_ID)
   if (agentTextLang() === 'en') return buildSkillsPathTrapBodyEn(name === MAIN_AGENT_ID)
   const isMain = name === MAIN_AGENT_ID
   const shared = [
@@ -5377,8 +5416,14 @@ export function ensureSkillSectionCurrent(name: string, retiredPath?: string): b
   // PERSONAESC1107: an English install looks only for the English heading; its retired forms are the other recipe form
   // and the English heading's list in the retired file (where a later English wording's old text goes, EGM review).
   // Never cross-language: a Hungarian section on an English install (a key set by hand) is left alone, a documented limit.
-  const english = agentTextLang() === 'en'
-  const retired = english
+  // LANGDE5B1220: a de install shares the English heading. Before LANGDE5B it wrote the English section, so an unedited
+  // English stock section (current or retired, either recipe form) counts as retired there and turns German.
+  const sl = scaffoldLang()
+  const english = sl !== 'hu'
+  const retired = sl === 'de'
+    ? [...readRetiredSkillSections(retiredPath, SKILL_SECTION_HEADING_EN), otherForm,
+        buildSkillSection(undefined, tokenFile, 'en'), buildSkillSection(name, tokenFile, 'en'), buildSkillSection(name, mainTokenPath(), 'en')]
+    : english
     ? [...readRetiredSkillSections(retiredPath, SKILL_SECTION_HEADING_EN), otherForm]
     : [...readRetiredSkillSections(retiredPath), otherForm, preQuarantineSwitchSection(otherForm), preQuarantineSwitchSection(thisForm)]
   const updated = upgradeRetiredSkillSection(existing, retired, thisForm, english ? SKILL_SECTION_HEADING_EN : SKILL_SECTION_HEADING)
@@ -5402,6 +5447,7 @@ const SYSTEM_DIRECTIVE_AUTH_BLOCK_RE = new RegExp(
 )
 
 export function buildSystemDirectiveAuthBody(name: string, helper = true): string {
+  if (scaffoldLang() === 'de') return buildSystemDirectiveAuthBodyDe(name, helper, scaffoldFrags(name))
   if (agentTextLang() === 'en') return buildSystemDirectiveAuthBodyEn(name, helper, scaffoldFrags(name))
   const tokenPath = dashboardTokenPathFor(name)
   return [
@@ -5484,6 +5530,7 @@ const AGENT_ID_HEADER_BLOCK_RE = new RegExp(
 // customer deleted 84 rows trusting it. agent-id-header-delete-truth.test.ts
 // ties this text to that behaviour.
 export function buildAgentIdHeaderBody(name: string, helper = true): string {
+  if (scaffoldLang() === 'de') return buildAgentIdHeaderBodyDe(name, helper, scaffoldFrags(name))
   if (agentTextLang() === 'en') return buildAgentIdHeaderBodyEn(name, helper, scaffoldFrags(name))
   const tokenPath = dashboardTokenPathFor(name)
   return [
@@ -5849,6 +5896,7 @@ const MEMORY_SEARCH_LABEL_BLOCK_RE = new RegExp(
 // so the header dump file is genuinely per-agent and two agents searching at the
 // same time cannot read each other's label out of one shared /tmp path.
 export function buildMemorySearchLabelBody(name: string, helper = true): string {
+  if (scaffoldLang() === 'de') return buildMemorySearchLabelBodyDe(name, helper, scaffoldFrags(name))
   if (agentTextLang() === 'en') return buildMemorySearchLabelBodyEn(name, helper, scaffoldFrags(name))
   const tokenPath = dashboardTokenPathFor(name)
   return [
@@ -5958,6 +6006,7 @@ const MEMFACTCHANGE_BLOCK_RE = new RegExp(
 )
 
 export function buildMemoryFactChangeBody(name: string, helper = true): string {
+  if (scaffoldLang() === 'de') return buildMemoryFactChangeBodyDe(name, helper, scaffoldFrags(name))
   if (agentTextLang() === 'en') return buildMemoryFactChangeBodyEn(name, helper, scaffoldFrags(name))
   return [
     '## Ha egy tény megváltozik: a régi emléket is javítsd',
@@ -6062,6 +6111,7 @@ const FLEET_AUTH_BLOCK_RE = new RegExp(
 // Host-agnostic on purpose: no operator name, no per-install agent names. The
 // rule is about the auth PATH, which is identical on every install.
 export function buildFleetAuthBody(): string {
+  if (scaffoldLang() === 'de') return buildFleetAuthBodyDe()
   if (agentTextLang() === 'en') return buildFleetAuthBodyEn()
   return [
     '## Flotta-szintű AUTH-szabály (MEGSZEGHETETLEN)',
@@ -6170,6 +6220,7 @@ const helperExitCodes = [
 ]
 
 export function buildStrictApiBody(name: string): string {
+  if (scaffoldLang() === 'de') return buildStrictApiBodyDe(name, scaffoldFrags(name))
   if (agentTextLang() === 'en') return buildStrictApiBodyEn(name, scaffoldFrags(name))
   return [
     '## Dashboard-hívások a strict profilodban',
@@ -6203,6 +6254,7 @@ const API_HELPER_BLOCK_RE = new RegExp(
 )
 
 export function buildApiHelperBody(name: string): string {
+  if (scaffoldLang() === 'de') return buildApiHelperBodyDe(name, scaffoldFrags(name))
   if (agentTextLang() === 'en') return buildApiHelperBodyEn(name, scaffoldFrags(name))
   return [
     '## Dashboard-hívások: a segéd (ez ÍRJA FELÜL a curl-recepteket)',
@@ -6292,6 +6344,7 @@ export function ensureStrictApiSection(name: string): void {
 // since VOICETOKENLEAK1101 PR-A2 every agent whose settings allow the helper (agentUsesApiHelper) gets them too, with
 // a neutral intro (the dontAsk sentence is strict-only). One fixed payload file per recipe kind, in the agent's dir.
 function strictPromptRecipes(name: string, strict = true): PromptRecipes {
+  if (scaffoldLang() === 'de') return strictPromptRecipesDe(strict, scaffoldFrags(name))
   if (agentTextLang() === 'en') return strictPromptRecipesEn(strict, scaffoldFrags(name))
   const mem = shellWord(apiPayloadPath(name, 'memoria'))
   const log = shellWord(apiPayloadPath(name, 'naplo'))
@@ -6335,8 +6388,14 @@ function strictSkillProposeRecipe(name: string): string {
 // agent's name the proposal goes through the helper; without one the text is unchanged.
 // The token file is the agent's own (dashboardTokenPathFor, #2325), as in every other
 // recipe of the CLAUDE.md.
-export function buildSkillSection(strictAgent?: string, tokenFile: string = mainTokenPath()): string {
-  if (agentTextLang() === 'en') {
+export function buildSkillSection(strictAgent?: string, tokenFile: string = mainTokenPath(), lang: OwnerTextLang = scaffoldLang()): string {
+  if (lang === 'de') {
+    return buildSkillSectionDe({
+      strictRecipe: strictAgent ? { draft: join(agentDir(strictAgent), 'skill-javaslat.md'), reason: join(agentDir(strictAgent), 'skill-javaslat-indok.txt') } : null,
+      tokenFile, f: scaffoldFrags(strictAgent ?? MAIN_AGENT_ID),
+    })
+  }
+  if (lang === 'en') {
     return buildSkillSectionEn({
       strictRecipe: strictAgent ? { draft: join(agentDir(strictAgent), 'skill-javaslat.md'), reason: join(agentDir(strictAgent), 'skill-javaslat-indok.txt') } : null,
       tokenFile, f: scaffoldFrags(strictAgent ?? MAIN_AGENT_ID),
@@ -6444,12 +6503,14 @@ export { timeSectionRetiredHu, timeSectionRetiredEn } from './time-section-retir
 // it: findSection ends a section at the next "## " line, and a marker in front of the heading became the last line of
 // a skill section placed right before it, which ensureSkillSectionCurrent then took for an edited one (Dani, 38228).
 function timeHandlingHeading(): string {
-  return agentTextLang() === 'en' ? TIME_SECTION_HEADING_EN : TIME_SECTION_HEADING_HU
+  // LANGDE5B1220: de keeps the English heading (the code finds the section by it), the body is German.
+  return scaffoldLang() === 'hu' ? TIME_SECTION_HEADING_HU : TIME_SECTION_HEADING_EN
 }
 
 /** The markers and what is between them: the section below its heading line. */
 function timeHandlingMarked(appTz: string, hostTz: string): string {
-  const section = agentTextLang() === 'en' ? timeHandlingSectionEn(appTz, hostTz) : timeHandlingSectionHu(appTz, hostTz)
+  const sl = scaffoldLang()
+  const section = sl === 'de' ? timeHandlingSectionDe(appTz, hostTz) : sl === 'en' ? timeHandlingSectionEn(appTz, hostTz) : timeHandlingSectionHu(appTz, hostTz)
   const body = section.slice(timeHandlingHeading().length).replace(/^\n+/, '')
   return `${TIME_SECTION_BEGIN}\n${body}\n${TIME_SECTION_END}`
 }
@@ -6467,8 +6528,11 @@ export function upgradeTimeHandlingSection(text: string, appTz: string, hostTz: 
     return updated === text ? null : updated
   }
   // Never cross-language, as in ensureSkillSectionCurrent: a section in the other language is left alone.
-  const english = agentTextLang() === 'en'
-  const known = english
+  // A de install also upgrades the English stock section it wrote before LANGDE5B1220 (same heading).
+  const sl = scaffoldLang()
+  const known = sl === 'de'
+    ? [timeHandlingSectionDe(appTz, hostTz), timeHandlingSectionEn(appTz, hostTz), ...timeSectionRetiredEn(appTz)]
+    : sl === 'en'
     ? [timeHandlingSectionEn(appTz, hostTz), ...timeSectionRetiredEn(appTz)]
     : [timeHandlingSectionHu(appTz, hostTz), ...timeSectionRetiredHu(appTz)]
   return upgradeRetiredSkillSection(text, known, timeHandlingBlock(appTz, hostTz), timeHandlingHeading())
@@ -6523,7 +6587,14 @@ export async function generateClaudeMd(name: string, description: string, model:
   const R = strictPromptRecipes(name, strict)
   // The generated sections (autonomy, skill) are rendered as on every start: helper recipes unless the settings deny it.
   const helper = agentUsesApiHelper(name)
-  const prompt = agentTextLang() === 'en'
+  const sl = scaffoldLang()
+  const prompt = sl === 'de'
+    ? buildClaudeMdPromptDe({
+        name, description, model, ownerName: OWNER_NAME, appTz: APP_TZ, hostTz, driveFolder: ownerDriveFolder,
+        agentsDir: join(PROJECT_ROOT, 'agents'), helper, R, skillSection: buildSkillSection(helper ? name : undefined, tokenPath),
+        f: scaffoldFrags(name),
+      })
+    : sl === 'en'
     ? buildClaudeMdPromptEn({
         name, description, model, ownerName: OWNER_NAME, appTz: APP_TZ, hostTz, driveFolder: ownerDriveFolder,
         agentsDir: join(PROJECT_ROOT, 'agents'), helper, R, skillSection: buildSkillSection(helper ? name : undefined, tokenPath),
@@ -6657,7 +6728,7 @@ Output ONLY the markdown content, no code fences.`
 export interface FleetBaseRulesInput {
   /** The agent's id; renderFleetBaseRules puts it in place of AGENT_NAME. */
   agentName: string
-  lang: 'hu' | 'en'
+  lang: OwnerTextLang
   /** The helper recipes (agentUsesApiHelper) or the curl ones. */
   helper: boolean
   /** The agent's dashboard token file (dashboardTokenPathFor): its own, or the shared one. */
@@ -6684,6 +6755,10 @@ function huPingRecipe(name: string): { ping: string; pingNote: string } {
  * (renderFleetBaseRules): one source for both.
  */
 export function fleetBaseRulesTemplate(i: FleetBaseRulesInput): string {
+  if (i.lang === 'de') {
+    const f = scaffoldFrags(i.agentName)
+    return fleetBaseRulesDe({ helper: i.helper, tokenPath: i.tokenPath, driveFolder: i.driveFolder, ownerName: OWNER_NAME, f, R: strictPromptRecipesDe(false, f) })
+  }
   if (i.lang === 'en') {
     const f = scaffoldFrags(i.agentName)
     return fleetBaseRulesEn({ helper: i.helper, tokenPath: i.tokenPath, driveFolder: i.driveFolder, ownerName: OWNER_NAME, f, R: strictPromptRecipesEn(false, f) })
@@ -6767,7 +6842,8 @@ function blockedHint(target: string, reason: string): string {
 }
 
 export async function generateSoulMd(name: string, description: string): Promise<string> {
-  const prompt = agentTextLang() === 'en' ? buildSoulPromptEn(name, description, OWNER_NAME) : `You are creating the SOUL.md (personality definition) for an AI agent.
+  const sl = scaffoldLang()
+  const prompt = sl === 'de' ? buildSoulPromptDe(name, description, OWNER_NAME) : sl === 'en' ? buildSoulPromptEn(name, description, OWNER_NAME) : `You are creating the SOUL.md (personality definition) for an AI agent.
 Agent name: ${name}
 Description: ${description}
 
@@ -6795,7 +6871,8 @@ Output ONLY the markdown content, no code fences.`
 }
 
 export async function generateSkillMd(skillName: string, description: string): Promise<string> {
-  const prompt = agentTextLang() === 'en' ? buildSkillPromptEn(skillName, description, OWNER_NAME) : `You are creating a SKILL.md file for a Claude Code skill. Follow this exact format:
+  const sl = scaffoldLang()
+  const prompt = sl === 'de' ? buildSkillPromptDe(skillName, description, OWNER_NAME) : sl === 'en' ? buildSkillPromptEn(skillName, description, OWNER_NAME) : `You are creating a SKILL.md file for a Claude Code skill. Follow this exact format:
 
 Skill name: ${skillName}
 What the user described: ${description}

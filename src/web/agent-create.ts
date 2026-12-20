@@ -18,7 +18,7 @@ import { loadCustomProvider } from './custom-providers.js'
 import { agentDir, writeAgentModel, writeAgentCustomProvider, writeAgentSecurityProfile, writeAgentDisplayName, resolveModelId, listAgentNames, DEFAULT_MODEL, readJsonObjectForWrite } from './agent-config.js'
 import { scaffoldAgentDir, writeAgentSettingsFromProfile, generateClaudeMd, generateSoulMd, inheritedMcpConfigForNewAgent } from './agent-scaffold.js'
 import { validateAgentEngine, preflightCodexHome, syncCodexInstructions, omitDefaultCodexIdentity, type AgentEngineConfig } from './agent-engine.js'
-import { agentTextLang } from './agent-text-lang.js'
+import { agentTextLang, ownerTextLang } from './agent-text-lang.js'
 import { snapshotPersonaFile, writePersonaFileIfUnchanged } from './persona-write-guard.js'
 import { atomicWriteFileSync } from './atomic-write.js'
 import { sanitizeAgentName } from './sanitize.js'
@@ -148,6 +148,7 @@ export const PERSONALITY_PENDING_SENTINEL = '.personality-pending'
 // PERSONALITY_PENDING_SENTINEL, so there is no regeneration to wait for. It
 // points at editing, which is what actually exists.
 function fallbackClaudeMd(name: string, description: string, model: string): string {
+  if (ownerTextLang() === 'de') return fallbackClaudeMdDe(name, description, model)
   if (agentTextLang() === 'en') return fallbackClaudeMdEn(name, description, model)
   return `# ${name}
 
@@ -173,6 +174,7 @@ ${model}
 }
 
 function fallbackSoulMd(name: string, description: string): string {
+  if (ownerTextLang() === 'de') return fallbackSoulMdDe(name, description)
   if (agentTextLang() === 'en') return fallbackSoulMdEn(name, description)
   return `# ${name} - SOUL
 
@@ -207,6 +209,44 @@ ${description}
 ## Model
 
 ${model}
+`
+}
+
+// LANGDE5B1220: the German placeholders, for an install with AGENT_TEXT_LANG=de.
+export function fallbackClaudeMdDe(name: string, description: string, model: string): string {
+  return `# ${name}
+
+> **HINWEIS: Das ist eine VORLAGE.** Beim Anlegen des Agenten konnte seine
+> Persönlichkeit nicht erzeugt werden, deshalb ist diese Datei ein Platzhalter. Der
+> Agent ist einsatzbereit, aber seine eigene CLAUDE.md fehlt noch. Schreib sie hier
+> neu oder auf der Seite des Agenten.
+
+## Rolle
+
+${description}
+
+## Grundsätze
+
+- Umsetzen. Erklär nicht, was du vorhast, sondern mach es einfach.
+- Kurze Antworten, auf den Punkt.
+- Wenn du etwas nicht weißt, sag es einfach.
+- Code, Kommentare und technische Dokumentation auf Englisch; mit dem Nutzer auf Deutsch.
+
+## Modell
+
+${model}
+`
+}
+
+export function fallbackSoulMdDe(name: string, description: string): string {
+  return `# ${name} - SOUL
+
+> **HINWEIS: Das ist eine VORLAGE.** Die Erzeugung ist fehlgeschlagen, das hier ist Platzhaltertext.
+
+${description}
+
+Standardton: knapp, genau, ohne Übertreibung. Die ausführliche Persönlichkeit
+kannst du hier beschreiben.
 `
 }
 
