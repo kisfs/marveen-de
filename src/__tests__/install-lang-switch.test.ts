@@ -9,7 +9,10 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   applyNameStep,
+  installLang,
+  langFileValue,
   parseSeedReport,
+  personaTemplate,
   personaCore,
   switchInstallLanguage,
   type LangSwitchDeps,
@@ -49,8 +52,8 @@ const deps = (over: Partial<LangSwitchDeps> = {}): LangSwitchDeps => ({
 })
 
 /** A persona file as docker/first-boot.sh writes it: render_persona_file with its env, in the language's template. */
-function firstBoot(name: 'CLAUDE.md' | 'SOUL.md', lang: 'en' | 'hu'): string {
-  const tpl = lang === 'en' ? join(root, 'templates', 'en', `${name}.template`) : join(root, 'templates', `${name}.template`)
+function firstBoot(name: 'CLAUDE.md' | 'SOUL.md', lang: 'en' | 'hu' | 'de'): string {
+  const tpl = lang === 'hu' ? join(root, 'templates', `${name}.template`) : join(root, 'templates', lang, `${name}.template`)
   const script = name === 'CLAUDE.md'
     ? '. scripts/lib/seed-refresh.sh; TZV="$(. scripts/lib/install-tz.sh; z="$(install_tz "$INSTALL_DIR")"; printf \'%s\' "${z:-UTC}")"; MAIN_AGENT_ID=marveen RENDER_CHAT_ID=0 RENDER_TIMEZONE="$TZV" render_persona_file "$1" "$2"'
     : '. scripts/lib/seed-refresh.sh; render_persona_file "$1" "$2"'
@@ -79,6 +82,7 @@ beforeEach(() => {
   cpSync(join(ROOT, 'templates', 'CLAUDE.md.template'), join(root, 'templates', 'CLAUDE.md.template'))
   cpSync(join(ROOT, 'templates', 'SOUL.md.template'), join(root, 'templates', 'SOUL.md.template'))
   cpSync(join(ROOT, 'templates', 'en'), join(root, 'templates', 'en'), { recursive: true })
+  cpSync(join(ROOT, 'templates', 'de'), join(root, 'templates', 'de'), { recursive: true })
   mkdirSync(join(root, 'home'), { recursive: true })
   writeFileSync(join(root, '.lang'), 'en\n')
   env = { MAIN_AGENT_ID: 'marveen', BOT_NAME: 'Marveen', OWNER_NAME: 'Owner', AGENT_TEXT_LANG: 'en', DASHBOARD_LANG: 'en', WEB_PORT: '3420' }
@@ -207,6 +211,60 @@ describe('the persona files', () => {
     const r = await switchInstallLanguage('hu', deps())
     expect(r.files.slice(0, 2)).toEqual([{ file: 'CLAUDE.md', result: 'unchanged' }, { file: 'SOUL.md', result: 'unchanged' }])
     expect(existsSync(join(root, 'CLAUDE.md'))).toBe(false)
+  })
+})
+
+// LANGDE5C1220: the German edition. de renders templates/de/, keeps de in AGENT_TEXT_LANG and DASHBOARD_LANG, and writes
+// en into .lang (its shell readers speak hu|en, as docker/first-boot.sh normalises it).
+describe('the German install language', () => {
+  it('a fresh en install switched to de: both files are the de first-boot render; the keys follow, .lang stays en', async () => {
+    const deClaude = firstBoot('CLAUDE.md', 'de'); const deSoul = firstBoot('SOUL.md', 'de')
+    firstBoot('CLAUDE.md', 'en'); firstBoot('SOUL.md', 'en')
+    const r = await switchInstallLanguage('de', deps())
+    expect(r.ok).toBe(true)
+    expect(r.ok && r.previous).toBe('en')
+    expect(read('CLAUDE.md')).toBe(deClaude)
+    expect(read('SOUL.md')).toBe(deSoul)
+    expect([env.AGENT_TEXT_LANG, env.DASHBOARD_LANG, read('.lang')]).toEqual(['de', 'de', 'en\n'])
+    expect(seedCalls).toBe(1)
+  })
+
+  it('a fresh de install there and back (de -> hu -> de), with the name step: byte for byte the original', async () => {
+    env.AGENT_TEXT_LANG = 'de'; env.DASHBOARD_LANG = 'de'
+    firstBoot('CLAUDE.md', 'de'); firstBoot('SOUL.md', 'de')
+    nameStep('Jarvis & Co', 'Kiss Anna')
+    const before = { claude: read('CLAUDE.md'), soul: read('SOUL.md') }
+    const hu = await switchInstallLanguage('hu', deps())
+    expect(hu.ok && hu.previous).toBe('de')
+    expect(hu.files.slice(0, 2)).toEqual([{ file: 'CLAUDE.md', result: 're-rendered' }, { file: 'SOUL.md', result: 're-rendered' }])
+    expect(read('.lang')).toBe('hu\n')
+    await switchInstallLanguage('de', deps())
+    expect(read('CLAUDE.md')).toBe(before.claude)
+    expect(read('SOUL.md')).toBe(before.soul)
+  })
+
+  it('the same language (de) renders nothing; an edited de file is kept on a switch away', async () => {
+    env.AGENT_TEXT_LANG = 'de'; env.DASHBOARD_LANG = 'de'
+    firstBoot('CLAUDE.md', 'de'); firstBoot('SOUL.md', 'de')
+    const same = await switchInstallLanguage('de', deps())
+    expect(same.ok && same.files).toEqual([])
+    expect(seedCalls).toBe(0)
+    writeFileSync(join(root, 'CLAUDE.md'), read('CLAUDE.md') + '\nmeine eigene Regel\n')
+    const r = await switchInstallLanguage('en', deps())
+    expect(r.files[0]).toEqual({ file: 'CLAUDE.md', result: 'kept_customized' })
+    expect(read('CLAUDE.md')).toContain('meine eigene Regel')
+  })
+
+  it('installLang, langFileValue and personaTemplate', () => {
+    expect(installLang((k) => (k === 'AGENT_TEXT_LANG' ? 'de' : null))).toBe('de')
+    expect(installLang((k) => (k === 'AGENT_TEXT_LANG' ? 'en' : null))).toBe('en')
+    expect(installLang((k) => (k === 'AGENT_TEXT_LANG' ? 'fr' : null))).toBe('en')
+    expect(installLang(() => null)).toBe('hu')
+    expect([langFileValue('de'), langFileValue('en'), langFileValue('hu')]).toEqual(['en', 'en', 'hu'])
+    const all = () => true
+    expect(personaTemplate('/r', 'CLAUDE.md', 'de', all)).toBe(join('/r', 'templates', 'de', 'CLAUDE.md.template'))
+    expect(personaTemplate('/r', 'CLAUDE.md', 'de', (p) => !p.includes('/de/'))).toBe(join('/r', 'templates', 'en', 'CLAUDE.md.template'))
+    expect(personaTemplate('/r', 'SOUL.md', 'hu', all)).toBe(join('/r', 'templates', 'SOUL.md.template'))
   })
 })
 

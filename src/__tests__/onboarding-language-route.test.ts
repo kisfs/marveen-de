@@ -37,6 +37,7 @@ for (const f of ['seed-refresh.sh', 'install-tz.sh']) cpSync(join(REPO, 'scripts
 cpSync(join(REPO, 'templates', 'CLAUDE.md.template'), join(tmpRoot, 'templates', 'CLAUDE.md.template'))
 cpSync(join(REPO, 'templates', 'SOUL.md.template'), join(tmpRoot, 'templates', 'SOUL.md.template'))
 cpSync(join(REPO, 'templates', 'en'), join(tmpRoot, 'templates', 'en'), { recursive: true })
+cpSync(join(REPO, 'templates', 'de'), join(tmpRoot, 'templates', 'de'), { recursive: true })
 // The seeds' script: a stub that reports one file.
 const dockerDir = join(tmpRoot, 'docker-dir')
 mkdirSync(dockerDir, { recursive: true })
@@ -137,7 +138,7 @@ describe('POST /api/onboarding/language (DOCKERUX1118)', () => {
     untouched()
   })
 
-  it.each<[string, unknown]>([['another language', { lang: 'de' }], ['no lang', {}], ['not JSON', 'lang=hu']])('%s: 400', async (_l, body) => {
+  it.each<[string, unknown]>([['another language', { lang: 'fr' }], ['no lang', {}], ['not JSON', 'lang=hu']])('%s: 400', async (_l, body) => {
     const r = await call('POST', '/api/onboarding/language', OWNER, body)
     expect([r.status, r.json.reason]).toEqual([400, 'bad-lang'])
     untouched()
@@ -161,6 +162,19 @@ describe('POST /api/onboarding/language (DOCKERUX1118)', () => {
     expect(readFileSync(ENV, 'utf-8')).toContain('AGENT_TEXT_LANG=hu\n')
     expect(readFileSync(join(tmpRoot, '.lang'), 'utf-8')).toBe('hu\n')
     expect(H.restart.calls).toBe(1)
+  })
+
+  // LANGDE5C1220: the German edition. .lang holds en for de (its shell readers speak hu|en), the key holds de; the
+  // read-back compares each with what the switch writes, so the restart is paid.
+  it('de during the setup (channel unpaired): switched, .lang en and the key de read back, restarted once', async () => {
+    writeFileSync(RUNNING, MAIN_CHANNELS_SESSION + '\n')
+    const r = await call('POST', '/api/onboarding/language', OWNER, { lang: 'de' })
+    expect([r.status, r.json.ok, r.json.lang, r.json.restarted]).toEqual([200, true, 'de', true])
+    expect(readFileSync(ENV, 'utf-8')).toContain('AGENT_TEXT_LANG=de\n')
+    expect(readFileSync(ENV, 'utf-8')).toContain('DASHBOARD_LANG=de\n')
+    expect(readFileSync(join(tmpRoot, '.lang'), 'utf-8')).toBe('en\n')
+    expect(H.restart.calls).toBe(1)
+    expect((await call('GET', '/api/onboarding/status')).json.installLang).toBe('de')
   })
 
   it('the restart fails after the switch: 500 restart-failed, the language is switched, the command is said; the retry restarts', async () => {

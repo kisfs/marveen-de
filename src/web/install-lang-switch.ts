@@ -15,7 +15,7 @@
 import { join } from 'node:path'
 import { textLangOf } from './agent-text-lang.js'
 
-export type InstallLang = 'en' | 'hu'
+export type InstallLang = 'en' | 'hu' | 'de'
 export type FileOutcome = 're-rendered' | 'kept_customized' | 'unchanged' | 'added'
 export interface FileResult {
   /** CLAUDE.md / SOUL.md, or a path under the home (.claude/skills/..., .claude/scheduled-tasks/...). */
@@ -56,13 +56,31 @@ export const FIRST_BOOT_BOT = 'Marveen'
 
 /** The install's language as the persona helper reads it: the key, hu without it; another language code is en (LANGFALLBACKEN1209). */
 export function installLang(readEnv: (key: string) => string | null): InstallLang {
-  return textLangOf(readEnv('AGENT_TEXT_LANG')) ?? 'hu'
+  // LANGDE5C1220: the key exactly de is the German install (persona-template.sh keeps de in the key, first-boot writes
+  // en into .lang for it). Every other value as before.
+  const raw = readEnv('AGENT_TEXT_LANG')
+  if (raw === 'de') return 'de'
+  return textLangOf(raw) ?? 'hu'
+}
+
+/**
+ * LANGDE5C1220: what .lang holds for an install language. Its shell readers (start/stop/update/doctor/channels, the
+ * hooks) speak hu|en, so de is written as en, as docker/first-boot.sh normalises it (LANGFALLBACKEN1209); the German
+ * choice itself lives in AGENT_TEXT_LANG.
+ */
+export function langFileValue(lang: InstallLang): 'hu' | 'en' {
+  return lang === 'hu' ? 'hu' : 'en'
 }
 
 /** The template of a persona file in a language, as scripts/lib/persona-template.sh picks it: en only where it exists. */
 export function personaTemplate(root: string, name: 'CLAUDE.md' | 'SOUL.md', lang: InstallLang, exists: (p: string) => boolean): string {
+  // LANGDE5C1220: de takes templates/de/ where it exists, else the English one, as persona_template does for a de key.
+  if (lang === 'de') {
+    const de = join(root, 'templates', 'de', `${name}.template`)
+    if (exists(de)) return de
+  }
   const en = join(root, 'templates', 'en', `${name}.template`)
-  return lang === 'en' && exists(en) ? en : join(root, 'templates', `${name}.template`)
+  return (lang === 'en' || lang === 'de') && exists(en) ? en : join(root, 'templates', `${name}.template`)
 }
 
 // The dashboard's generated blocks (agent-scaffold.ts ensure*Section, the egress posture), with the blank lines before
@@ -179,7 +197,7 @@ export async function switchInstallLanguage(lang: InstallLang, deps: LangSwitchD
   if (deps.agentRunning()) return { ok: false, error: 'agent_running', lang, files }
   deps.setEnv('AGENT_TEXT_LANG', lang)
   deps.setEnv('DASHBOARD_LANG', lang)
-  deps.writeFile(join(deps.root, '.lang'), lang + '\n')
+  deps.writeFile(join(deps.root, '.lang'), langFileValue(lang) + '\n')
   for (const [name, plan] of plans) {
     if (plan.kind === 'write') {
       deps.writeFile(join(deps.root, name), plan.text)
