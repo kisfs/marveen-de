@@ -26,6 +26,7 @@ export function formatExpiry(timeoutAt: number | null | undefined, lang: Approva
  *  request's expiry before it passes); null when the request has none. */
 export function decisionDeadline(timeoutAt: number | null | undefined, lang: ApprovalLang): string | null {
   if (!timeoutAt) return null
+  if (lang === 'de') return `Entscheide bis: ${formatExpiry(timeoutAt, lang)}. Danach läuft die Anfrage ab, und eine Freigabe wirkt nicht mehr.`
   return lang === 'en'
     ? `Decide by: ${formatExpiry(timeoutAt, lang)}. After that the request expires, and an approval no longer takes effect.`
     : `Döntési határidő: ${formatExpiry(timeoutAt, lang)}. Utána a kérés lejár, és a jóváhagyás már nem lép érvénybe.`
@@ -133,6 +134,7 @@ export const OWNER_TEXT = {
     chatApprovedTag: '[IM CHAT FREIGEGEBEN]',
     expires: 'Läuft ab',
     decideOnDashboard: (id: string) => `Entscheiden: Dashboard -> Freigaben (ID: ${id})`,
+    decideOnGromzo: 'Entscheiden: in der Gromzo-App auf dem Tab „Entscheidungen“.',
     chatApprovedBy: (messageId: string) => `Freigegeben durch: deine Chat-Nachricht (Nachrichten-ID: ${messageId})`,
     nothingToDo: 'Du musst nichts weiter tun, das ist nur zur Info.',
     logOnDashboard: (id: string) => `Nachweis: Dashboard -> Freigaben (ID: ${id})`,

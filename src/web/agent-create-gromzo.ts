@@ -39,12 +39,12 @@ import { decisionDeadline, huOrEn, type ApprovalLang } from './approval-texts.js
  *  alert says did not happen when the request was not approved, and the row's fixed title. */
 export interface GromzoKind { kind: string; gate: string; label: string; notDone: string; title: Record<ApprovalLang, string> }
 export const GROMZO_KINDS: Readonly<Record<string, GromzoKind>> = {
-  agent_create: { kind: 'create_agent', gate: 'create_agent', label: 'agent_create', notDone: 'ügynök NEM jött létre', title: { hu: 'Új ügynök létrehozása', en: 'New agent' } },
-  voice_action: { kind: 'voice_action', gate: 'voice_action', label: 'voice_action', notDone: 'a fő ügynök NEM kapta meg a szöveget', title: { hu: 'Javaslat egy beszélgetésből', en: 'A proposal from a conversation' } },
+  agent_create: { kind: 'create_agent', gate: 'create_agent', label: 'agent_create', notDone: 'ügynök NEM jött létre', title: { hu: 'Új ügynök létrehozása', en: 'New agent', de: 'Neuer Agent' } },
+  voice_action: { kind: 'voice_action', gate: 'voice_action', label: 'voice_action', notDone: 'a fő ügynök NEM kapta meg a szöveget', title: { hu: 'Javaslat egy beszélgetésből', en: 'A proposal from a conversation', de: 'Ein Vorschlag aus einem Gespräch' } },
   // the gate consumes the approval when the agent sends the call again; the watcher only spends mxd's row (Samu 45412 e)
-  email_send: { kind: 'email_send', gate: 'email_send', label: 'email_send', notDone: 'a levél NEM kapott jóváhagyást', title: { hu: 'Levélküldés', en: 'Send an email' } },
-  permission_change: { kind: PERMISSION_CHANGE_CATEGORY, gate: PERMISSION_CHANGE_CATEGORY, label: PERMISSION_CHANGE_CATEGORY, notDone: 'a jogosultság-változás NEM kapott jóváhagyást', title: { hu: permissionChangeTitle('hu'), en: permissionChangeTitle('en') } },
-  calendar_invite: { kind: CALENDAR_INVITE_CATEGORY, gate: CALENDAR_INVITE_CATEGORY, label: CALENDAR_INVITE_CATEGORY, notDone: 'a naptár-művelet NEM kapott jóváhagyást', title: { hu: calendarInviteTitle('hu'), en: calendarInviteTitle('en') } },
+  email_send: { kind: 'email_send', gate: 'email_send', label: 'email_send', notDone: 'a levél NEM kapott jóváhagyást', title: { hu: 'Levélküldés', en: 'Send an email', de: 'E-Mail senden' } },
+  permission_change: { kind: PERMISSION_CHANGE_CATEGORY, gate: PERMISSION_CHANGE_CATEGORY, label: PERMISSION_CHANGE_CATEGORY, notDone: 'a jogosultság-változás NEM kapott jóváhagyást', title: { hu: permissionChangeTitle('hu'), en: permissionChangeTitle('en'), de: permissionChangeTitle('de') } },
+  calendar_invite: { kind: CALENDAR_INVITE_CATEGORY, gate: CALENDAR_INVITE_CATEGORY, label: CALENDAR_INVITE_CATEGORY, notDone: 'a naptár-művelet NEM kapott jóváhagyást', title: { hu: calendarInviteTitle('hu'), en: calendarInviteTitle('en'), de: calendarInviteTitle('de') } },
 }
 export const GROMZO_DECISION_KIND = GROMZO_KINDS.agent_create.kind
 export const GROMZO_DECISION_GATE = GROMZO_KINDS.agent_create.gate

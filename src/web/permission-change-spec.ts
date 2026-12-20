@@ -202,12 +202,22 @@ const T = {
     more: (n: number) => `(+${n} characters: the full text is on the dashboard)`,
     once: `The agent can use the approval once, within ${GATE_WINDOW_MIN} minutes after you give it: it sends this same call again.`,
   },
+  // LANGDESYNC1220: the German edition's owner text
+  de: {
+    title: 'Berechtigungsänderung',
+    publicWarning: 'ACHTUNG: ÖFFENTLICH geteilt. Jeder mit dem Link (anyone) oder eine ganze Domain (domain) bekommt Zugriff auf die Datei.',
+    requester: (a: string) => `Anfragender Agent: ${a}`,
+    verified: 'Die Zusammenfassung der Sperre (dieser Aufruf, durch den Anker gebunden):',
+    agentText: 'Die Begründung des Agenten (nicht geprüft):',
+    more: (n: number) => `(+${n} Zeichen: der vollständige Text steht im Dashboard)`,
+    once: `Der Agent kann die Freigabe einmal nutzen, innerhalb von ${GATE_WINDOW_MIN} Minuten, nachdem du sie erteilt hast: Er sendet denselben Aufruf noch einmal.`,
+  },
 }
 
 export function permissionChangeTitle(lang: ApprovalLang): string { return T[lang].title }
 
 /** GCALGROMZOKIND1219: the calendar_invite card's title (the rest of the card is the permission_change card's). */
-const CALENDAR_TITLE: Record<ApprovalLang, string> = { hu: 'Naptár-művelet', en: 'Calendar action' }
+const CALENDAR_TITLE: Record<ApprovalLang, string> = { hu: 'Naptár-művelet', en: 'Calendar action', de: 'Kalenderaktion' }
 export function calendarInviteTitle(lang: ApprovalLang): string { return CALENDAR_TITLE[lang] }
 
 /** The card's body: the public warning first (anyone or domain), then the gate's block, the decision deadline and the

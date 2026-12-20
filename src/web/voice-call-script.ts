@@ -31,7 +31,9 @@ export const VOICE_LANGUAGES: readonly VoiceLanguage[] = ['hu', 'en']
  *  Hungarian (the setting's own default). */
 export function callLanguage(requested: string | undefined, installLang: string): VoiceLanguage {
   if (requested !== undefined && (VOICE_LANGUAGES as readonly string[]).includes(requested)) return requested as VoiceLanguage
-  return installLang.trim() === 'en' ? 'en' : 'hu'
+  // LANGDESYNC1220: the German edition has no German call script; a German install calls in English, not Hungarian.
+  const lang = installLang.trim()
+  return lang === 'en' || lang === 'de' ? 'en' : 'hu'
 }
 
 /** The language as a BCP-47 locale, for a provider field that takes one (Gemini's speechConfig.languageCode). */

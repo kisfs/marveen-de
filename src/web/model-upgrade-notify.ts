@@ -34,9 +34,15 @@ export function pendingModelUpgrades(agents: AgentModelRow[], notified: Record<s
     .map(a => ({ name: a.name, from: a.model, to: a.newer }))
 }
 
-export function modelUpgradeMessage(items: UpgradeItem[], lang: 'hu' | 'en'): string {
+export function modelUpgradeMessage(items: UpgradeItem[], lang: 'hu' | 'en' | 'de'): string {
   const en = lang === 'en'
   const lines = items.map(i => `• ${i.name}: ${humanModelLabel(i.from.replace(/-\d{8}$/, ''))} → ${i.to.label}`)
+  // LANGDESYNC1220: the German edition's notice (the button names as the German dashboard shows them)
+  if (lang === 'de') return [
+    'ℹ️ Ein neueres Claude-Modell ist verfügbar:',
+    ...lines,
+    'Du kannst in den Agenten-Einstellungen wechseln (Modell, Wechseln). Bis du speicherst, ändert sich nichts.',
+  ].join('\n')
   return [
     en ? 'ℹ️ A newer Claude model is available:' : 'ℹ️ Újabb Claude-modell érhető el:',
     ...lines,

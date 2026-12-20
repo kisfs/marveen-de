@@ -369,7 +369,7 @@ export function wrapAgentMessageForDelivery(
     // computes). Nothing of the alert text, and no origin_note (self-tagged) on this category. The frame is read from
     // the head of the content: sound because only a server-signed row reaches this branch, and no text it carries can
     // hold a mark character (owner-alert-frame.ts).
-    let lang: 'hu' | 'en' = 'hu'
+    let lang: 'hu' | 'en' | 'de' = 'hu'
     try { lang = approvalTextLang() } catch { /* the default */ }
     const script = safeFrom === NOTIFY_SCRIPT_SENDER_ID
     const frame = script ? null : parseOwnerAlertFrame(content)
