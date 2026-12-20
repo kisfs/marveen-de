@@ -19,7 +19,7 @@ _atl_trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:sp
 # the managed sections never disagree on a hand-edited .env (EGM review, Dani 72871 S1): the line is trimmed, blank
 # and # lines are skipped, the key is what precedes the FIRST "=", key and value are trimmed, ONE pair of matching
 # surrounding quotes is stripped, and the LAST matching line wins. Bash 3.2 safe (no negative substring offsets).
-_atl_read() {
+_atl_value() {
   local line key val first last v=""
   [ -f "$1/.env" ] || return 0
   while IFS= read -r line || [ -n "$line" ]; do
@@ -34,7 +34,14 @@ _atl_read() {
     fi
     v="$val"
   done < "$1/.env"
-  # LANGFALLBACKEN1209: hu only for hu; another language code (de, ...) is en, as src/web/agent-text-lang.ts textLangOf.
+  printf '%s' "$v"
+}
+
+# The key as the readers serve it. LANGFALLBACKEN1209: hu only for hu; another language code (de, ...) is en, as
+# src/web/agent-text-lang.ts textLangOf.
+_atl_read() {
+  local v
+  v="$(_atl_value "$1")"
   case "$v" in en|hu) printf '%s' "$v" ;; [a-z][a-z]) printf 'en' ;; esac
 }
 
@@ -92,7 +99,10 @@ agent_text_lang_decide() {
 persona_template() {
   local dir="$1" name="$2" lang
   if [ "${3:-}" = decide ]; then lang="$(agent_text_lang_decide "$dir")"; else lang="$(agent_text_lang "$dir")"; fi
-  if [ "$lang" = en ] && [ -f "$dir/templates/en/$name" ]; then
+  # LANGDE1209: a de install (the key keeps de, every reader serves it as en) gets the German persona when there is one.
+  if [ "$lang" = en ] && [ -f "$dir/templates/de/$name" ] && [ "$(_atl_value "$dir")" = de ]; then
+    printf '%s' "$dir/templates/de/$name"
+  elif [ "$lang" = en ] && [ -f "$dir/templates/en/$name" ]; then
     printf '%s' "$dir/templates/en/$name"
   else
     printf '%s' "$dir/templates/$name"
