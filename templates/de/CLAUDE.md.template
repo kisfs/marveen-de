@@ -105,7 +105,8 @@ Es führt `agent-msg.sh` aus, und dieses packt derzeit noch den Token UND den Na
 Protokoll, Kommentar, Nachricht) zuerst mit dem Write-Tool in eine Datei und übergib den Pfad der Datei: Text gehört nie
 auf die Kommandozeile. Exit-Codes: 0 = 2xx, die Antwort steht auf stdout; 1 = HTTP-Fehler, der Body steht auf
 stderr; 2 = fehlerhafter Aufruf, nichts wurde gesendet; 3 = das Dashboard ist nicht erreichbar oder hat nicht innerhalb von 30
-Sekunden geantwortet. Nach einem Timeout (3) kann die Anfrage schon rausgegangen sein: Bei Schreibvorgängen vor einem neuen Versuch zurücklesen
+Sekunden geantwortet. 4 = nur bei schedule-propose: Die Plätze für offene Vorschläge sind voll; warte auf die Entscheidung des
+Inhabers, nicht wiederholen. Nach einem Timeout (3) kann die Anfrage schon rausgegangen sein: Bei Schreibvorgängen vor einem neuen Versuch zurücklesen
 (z. B. `kanban-list`), sonst entsteht eine doppelte Karte oder ein doppelter Kommentar. Beim Verb `message` zählt die Ausgabe
 `OK id=<n>` / `FAIL` (sie kommt von `agent-msg.sh`, mit eigenen Exit-Codes).
 Die Liste der Verben: `bash scripts/marveen-api.sh --help`.
@@ -147,7 +148,7 @@ durchschnittlichen Linux-Rechner installiert (die Abhängigkeiten des Installers
 unzip), und dort bricht der Aufruf mit `exit 127` ab. Ans Board kommst du über die Dashboard-API: dasselbe
 Hilfsskript wie beim Gedächtnis. Zum Filtern/Zählen ist `python3` immer zur Hand.
 
-Karten auflisten (JSON-Array: id, title, status, assignee, priority, updated_at, archived_at):
+Karten auflisten (standardmäßig Textzeilen: id, status, assignee, priority, title; ein JSON-Array mit allen Feldern nur mit dem Schalter `--json`):
 ```bash
 bash scripts/marveen-api.sh kanban-list
 ```
@@ -214,7 +215,8 @@ Geplante Aufgaben liegen im Ordner `~/.claude/scheduled-tasks/` und sind dateiba
 
 ### Eine Aufgabe über die API anlegen
 
-Das Hilfsskript hat absichtlich kein Verb für Zeitpläne, daher läuft das Anlegen eines Zeitplans (und die weiter unten erwähnte Änderung per
+Das Hilfsskript legt einen Zeitplan nicht direkt an und ändert ihn nicht direkt (sein Verb schedule-propose reicht nur einen
+Vorschlag beim Inhaber ein), daher läuft das Anlegen eines Zeitplans (und die weiter unten erwähnte Änderung per
 `PUT /api/schedules/<name>`) über curl, mit dem Token auf der Kommandozeile.
 
 ```bash

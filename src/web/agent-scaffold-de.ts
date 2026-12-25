@@ -2,7 +2,7 @@
 // English), chosen by AGENT_TEXT_LANG=de (ownerTextLang() === 'de', the German edition's install).
 //
 // The rules are the English file's: the code is the same in every language (every fenced line and backtick span, after
-import type { ScaffoldFrags, RosterText, PromptRecipes, ClaudeMdPromptInput, FleetBaseRulesEnInput } from './agent-scaffold-en.js'
+import { appendedSectionsNote, type ScaffoldFrags, type RosterText, type PromptRecipes, type ClaudeMdFixedSectionsInput, type FleetBaseRulesEnInput } from './agent-scaffold-en.js'
 
 export const ONE_FILE_ONE_SEND_DE = 'Eine Datei, ein Versand: Schreib sie, schick sie ab, und erst danach kommt die nächste; bereite nie zwei gleichzeitig vor (es ist dieselbe Datei, die zweite würde die erste überschreiben). Nach einem erfolgreichen Versand leert das Hilfsskript die Datei, und bei einer leeren Datei bricht es mit einem Fehler ab: Einen alten Text schickt es nie.'
 export const ONE_FILE_ONE_SEND_REF_DE = 'Eine Datei, ein Versand: Die Regel steht im Abschnitt „Dashboard-Aufrufe“.'
@@ -568,13 +568,18 @@ export function buildFleetAuthBodyDe(): string {
     'UNVERLETZLICH BLEIBT HINGEGEN:',
     '',
     '1. Zeigt ein Agent "Not logged in", liegt die Lösung in der TOKEN-QUELLE, nicht in einer von Hand abgelegten',
-    '   oder per Symlink verknüpften `.credentials.json`. Das manuelle Ablegen von Zugangsdaten hat',
-    '   die 401-Kaskade jedes Mal zurückgebracht: Wegen der Rangfolge in Claude Code gewinnt die abgelaufene Datei',
-    '   gegen ein gültiges Env-Token, selbst wenn dieses direkt daneben liegt.',
+    '   oder per Symlink verknüpften `.credentials.json`: Eine von Hand abgelegte Datei läuft ab, und nichts meldet das.',
+    '   (Gemessen mit Claude Code 2.1.354, 2026-12-23: Der übergebene Env-Token gewinnt auch neben einer',
+    '   abgelaufenen Datei; zur Zeit der früheren 401-Kaskade haben wir beobachtet, dass die abgelaufene Datei',
+    '   gewann. Die Keychain-Anmeldung wurde nicht gemessen.)',
     '2. Kopier NIE den Token oder die Zugangsdaten eines anderen Agenten. Ein neuer Agent bekommt seinen EIGENEN,',
     '   agentenbezogenen Token und sein eigenes Setup für externe Dienste (eigene E-Mail, einen eindeutigen Port,',
     '   einen eigenen creds-Ordner, ein eigenes OAuth). Kopieren lässt sich nicht nachvollziehen (nicht auditieren), und es verschafft Zugriff',
     '   auch auf die Daten eines anderen Auftraggebers.',
+    '3. Liste Prozesse NUR so auf: `ps -axo pid,ppid,lstart,comm`. `ps aux` und `pgrep -fl` sind',
+    '   verboten, weil damit die Befehlszeile und die Umgebung anderer Prozesse ausgegeben werden können, Tokens',
+    '   eingeschlossen. `pgrep -f` nur ohne `-l` und `-a`, wenn die ID reicht. Eine vollständige Befehlszeile rufst du nur',
+    '   für die bekannte ID eines eigenen Prozesses ab, und du schreibst sie nie in eine Nachricht oder auf eine Karte.',
   ].join('\n')
 }
 
@@ -605,7 +610,8 @@ function helperBodyRecipeLinesDe(name: string, f: ScaffoldFrags): string[] {
 
 const helperExitCodesDe = [
   '- Exit-Code: 0 = alles in Ordnung; 1 = der Server hat einen Fehler zurückgegeben; 2 = falscher Aufruf oder kein Token, nichts wurde gesendet;',
-  '  3 = das Dashboard ist nicht erreichbar oder hat nicht geantwortet (bei einem Schreibaufruf erst zurücklesen, dann wiederholen).',
+  '  3 = das Dashboard ist nicht erreichbar oder hat nicht geantwortet (bei einem Schreibaufruf erst zurücklesen, dann wiederholen);',
+  '  4 = nur bei schedule-propose: Die Plätze für offene Vorschläge sind voll (deine oder alle); warte auf die Entscheidung des Inhabers, nicht wiederholen.',
 ]
 
 export function buildStrictApiBodyDe(name: string, f: ScaffoldFrags): string {
@@ -621,7 +627,7 @@ export function buildStrictApiBodyDe(name: string, f: ScaffoldFrags): string {
     'Wenn ein ANDERER Teil dieser Datei ein `curl`-Rezept mit dem Token enthält, funktioniert es bei dir nicht: Nimm stattdessen diese hier.',
     '',
     ...helperBodyRecipeLinesDe(name, f),
-    `- Einen Zeitplan kannst du weder anlegen noch ändern: Brauchst du einen, bitte ${f.botName} (${f.mainAgentId}) mit dem Verb \`message\` darum (Name, Beschreibung, Prompt, Cron, Agent, Typ). Die vorhandenen listest du mit dem Verb \`schedules-list\` auf (nur lesend).`,
+    `- Einen neuen Zeitplan kannst du nicht anlegen: Brauchst du einen, bitte ${f.botName} (${f.mainAgentId}) mit dem Verb \`message\` darum (Name, Beschreibung, Prompt, Cron, Agent, Typ). Die vorhandenen listest du mit dem Verb \`schedules-list\` auf. Eine Änderung an deiner eigenen Aufgabe (auch Aus- oder Einschalten) kannst du mit dem Verb \`schedule-propose\` vorschlagen: Schreib die zu ändernden Felder als JSON in die Datei, zum Beispiel \`{"schedule": "0 9 * * *"}\` oder \`{"enabled": false}\`. Schreib auch eine Zusammenfassung in einem Satz in eine eigene Datei und gib sie am Ende mit: \`--summary-file <file>\`. Der Inhaber liest sie zuerst. Die Aufgabe ändert sich erst, wenn der Inhaber die Änderung freigibt, und der Server trägt sie ein; du hast damit nichts weiter zu tun.`,
     '- Ein Lösch-Verb gibt es nicht: Über das Löschen entscheidet der Inhaber (data_delete).',
     ...helperExitCodesDe,
   ].join('\n')
@@ -643,7 +649,7 @@ export function buildApiHelperBodyDe(name: string, f: ScaffoldFrags): string {
     'der Empfänger: Statt des Hauptagenten trägst du den ein, für den die Nachricht bestimmt ist):',
     '',
     ...helperBodyRecipeLinesDe(name, f),
-    '- Die Liste der Zeitpläne: das Verb `schedules-list` (nur lesend; einen Zeitplan anlegen oder ändern kann nur der Hauptagent).',
+    '- Die Liste der Zeitpläne: das Verb `schedules-list` (nur lesend). Einen neuen Zeitplan legt nur der Hauptagent an. Eine Änderung an einer vorhandenen Aufgabe lässt sich mit dem Verb `schedule-propose` vorschlagen (ein Sub-Agent nur für seine eigenen Aufgaben, der Hauptagent für jede); der Inhaber entscheidet, und nach der Freigabe trägt der Server die Änderung ein.',
     '- Ein Lösch-Verb gibt es nicht: Über das Löschen entscheidet der Inhaber (data_delete).',
     ...helperExitCodesDe,
   ].join('\n')
@@ -675,7 +681,7 @@ export function strictPromptRecipesDe(strict: boolean, f: ScaffoldFrags): Prompt
     hotList: `${f.apiHelper} memory-list AGENT_NAME hot`,
     move: `${f.apiHelper} memory-move <ID> cold AGENT_NAME`,
     scheduleAsk: '(mit dem Verb message unten, der Text in einer Datei)',
-    scheduleList: `Lesen (auflisten) ist erlaubt, mit dem Hilfsskript:\n${f.apiHelper} schedules-list\nDas Hilfsskript liest nur: Einen Zeitplan kannst du damit nicht schreiben (es hält vor dem Senden an).`,
+    scheduleList: `Lesen (auflisten) ist erlaubt, mit dem Hilfsskript:\n${f.apiHelper} schedules-list\nDas Hilfsskript schreibt einen Zeitplan nicht direkt. Eine Änderung an deiner eigenen Aufgabe (auch Aus- oder Einschalten) kannst du damit vorschlagen:\n${f.apiHelper} schedule-propose AGENT_NAME <task> <file>\nIn der Datei stehen die zu ändernden Felder als JSON, zum Beispiel {"enabled": false}. Schreib auch eine Zusammenfassung in einem Satz in eine eigene Datei und gib sie am Ende mit: --summary-file <file>. Der Inhaber liest sie zuerst. Der Inhaber entscheidet, und nach der Freigabe trägt der Server die Änderung ein. Entscheidet der Inhaber nicht innerhalb von 24 Stunden, verfällt der Vorschlag.`,
     ping: `${f.apiHelper} message AGENT_NAME ${f.mainAgentId} ${msg}\n(in der Datei: Ismeretlen sender [ID] jelezett első üzenettel: [die Nachricht in Kürze]. Ki ez, mit válaszoljak?)\n${PING_GLOSS_DE}`,
     pingNote: 'Schreib den Text des Absenders mit dem Write-Tool in die Datei, und übergib dem Hilfsskript nur den Pfad der Datei: So sieht die Shell den Text nie, und die Nachricht des Fremden kann auf deinem Rechner nicht als Befehl laufen.',
   }
@@ -763,17 +769,8 @@ Bei Heartbeats und bei jeder Aufgabe, die mit Zeitpunkten arbeitet, ist der Bash
 }
 
 /** The German creation prompt of a new sub-agent's CLAUDE.md (generateClaudeMd's twin). */
-export function buildClaudeMdPromptDe(i: ClaudeMdPromptInput): string {
-  const { name, description, model, ownerName, appTz, hostTz, driveFolder, agentsDir, helper, R, skillSection, f } = i
-  const tokenPath = f.tokenPath
-  const main = f.mainAgentId
-  const bot = f.botName
-  const ownTokenIntro = f.ownToken
-    ? `\nDas ist dein EIGENER Token, und er gilt nur für die Agenten-API (Nachrichten, Kanban, Gedächtnis, Tagesprotokoll, Freigabeanfragen, Zeitpläne lesen, Tresor lesen). Jeder andere Endpunkt bekommt vom Server ein 403 ("rule":"agent-token-scope"): Schick eine solche Anfrage über /api/messages an den Hauptagenten (${main}). Mit deinem Token schreibst du NUR in deinem eigenen Namen: In den Feldern from, agent_id, author, actor und updated_by steht immer dein eigener Name (AGENT_NAME), du kannst nur deine eigenen Erinnerungen ändern und nur eine an dich gerichtete Nachricht abschließen; sonst kommt ein 403 ("rule":"agent-identity-binding").`
-    : ''
-  const ownTokenSchedule = f.ownToken
-    ? ', und der Server setzt das zusätzlich durch: Mit deinem Token bekommt jeder Aufruf unter /api/schedules, der kein GET ist, ein 403 ("only the main agent writes schedules")'
-    : ''
+export function buildClaudeMdPromptDe(i: { name: string; description: string; model: string; ownerName: string; fixed: string }): string {
+  const { name, description, model, ownerName, fixed } = i
   return `Du erstellst die Datei CLAUDE.md (Projektanweisungen) für einen KI-Agenten.
 Name des Agenten: ${name}
 Beschreibung, was der Agent tun soll: ${description}
@@ -795,9 +792,24 @@ WICHTIGE FORMATREGELN:
 - Die erste Beschreibungszeile des Agenten soll wiedergeben, was der Nutzer als Beschreibung eingegeben hat.
 - Verwende nie einen Geviertstrich (em dash), nur den einfachen Bindestrich (-).
 
-WICHTIG: Die CLAUDE.md MUSS am Ende die folgenden Abschnitte enthalten (übernimm sie wörtlich und ersetze dabei AGENT_NAME durch ${name}):
+${appendedSectionsNote(fixed)}
 
-## Gedächtnissystem
+Gib NUR den Markdown-Inhalt aus, ohne Code-Fences.`
+}
+
+/** The German sections every new sub-agent's CLAUDE.md shares, with the AGENT_NAME placeholder (claudeMdFixedSections' twin). */
+export function buildClaudeMdFixedSectionsDe(i: ClaudeMdFixedSectionsInput): string {
+  const { ownerName, appTz, hostTz, driveFolder, agentsDir, helper, R, skillSection, f } = i
+  const tokenPath = f.tokenPath
+  const main = f.mainAgentId
+  const bot = f.botName
+  const ownTokenIntro = f.ownToken
+    ? `\nDas ist dein EIGENER Token, und er gilt nur für die Agenten-API (Nachrichten, Kanban, Gedächtnis, Tagesprotokoll, Freigabeanfragen, Zeitpläne lesen, Tresor lesen). Jeder andere Endpunkt bekommt vom Server ein 403 ("rule":"agent-token-scope"): Schick eine solche Anfrage über /api/messages an den Hauptagenten (${main}). Mit deinem Token schreibst du NUR in deinem eigenen Namen: In den Feldern from, agent_id, author, actor und updated_by steht immer dein eigener Name (AGENT_NAME), du kannst nur deine eigenen Erinnerungen ändern und nur eine an dich gerichtete Nachricht abschließen; sonst kommt ein 403 ("rule":"agent-identity-binding").`
+    : ''
+  const ownTokenSchedule = f.ownToken
+    ? ', und der Server setzt das zusätzlich durch: Mit deinem Token bekommt jeder Aufruf unter /api/schedules, der kein GET ist, ein 403 ("only the main agent writes schedules")'
+    : ''
+  return `## Gedächtnissystem
 
 Das Gedächtnis hat 3 Stufen (hot/warm/cold) + das Tagesprotokoll.
 
@@ -816,7 +828,7 @@ Erinnerung speichern:
 ${helper ? R.save : `curl -s -X POST ${f.dashboardOrigin}/api/memories -H "Content-Type: application/json" -H "Authorization: Bearer $(cat ${tokenPath})" -d '{"agent_id":"AGENT_NAME","content":"WAS","category":"CATEGORY","keywords":"kulcsszo1, kulcsszo2"}'`}
 
 Tagesprotokoll (nur anhängen):
-${helper ? R.dailyLog : `curl -s -X POST ${f.dashboardOrigin}/api/daily-log -H "Content-Type: application/json" -H "Authorization: Bearer $(cat ${tokenPath})" -d '{"agent_id":"AGENT_NAME","content":"## HH:MM -- Thema\nWas passiert ist, was das Ergebnis war"}'`}
+${helper ? R.dailyLog : `curl -s -X POST ${f.dashboardOrigin}/api/daily-log -H "Content-Type: application/json" -H "Authorization: Bearer $(cat ${tokenPath})" -d '{"agent_id":"AGENT_NAME","content":"## HH:MM -- Thema\\nWas passiert ist, was das Ergebnis war"}'`}
 
 Suche (bevor du antwortest, prüf, ob es eine passende Erinnerung gibt):
 ${helper ? R.search : `curl -s -D /tmp/mem-fejlec-AGENT_NAME.txt -H "Authorization: Bearer $(cat ${tokenPath})" "${f.dashboardOrigin}/api/memories?agent=AGENT_NAME&q=KULCSSZO&category=warm"
@@ -877,9 +889,7 @@ du sagst, ein Tool sei „nicht verfügbar“:
 (Gemessener Fall: HBCALMCP808. Der Heartbeat lieferte einen Tag lang einen leeren Kalenderabschnitt,
 während alle 13 Kalender-Tools in seiner eigenen deferred-Liste standen.)
 
-${fleetBaseRulesDe({ helper, tokenPath, driveFolder, ownerName, f, R })}
-
-Gib NUR den Markdown-Inhalt aus, ohne Code-Fences.`
+${fleetBaseRulesDe({ helper, tokenPath, driveFolder, ownerName, f, R })}`
 }
 
 /** The German unknown-sender golden rule and the eight fleet rules, with the AGENT_NAME placeholder (plan 4.3, N12). */
@@ -1086,6 +1096,7 @@ export function compactLinesDe(id: string, name: string, isMain: boolean, F: Sca
       '## Flottenweite AUTH-Regel',
       '- Bei "Not logged in" liegt die Lösung in der Token-Quelle, nie in einer von Hand abgelegten oder per Symlink verknüpften `.credentials.json`.',
       '- Kopier nie den Token oder die Zugangsdaten eines anderen Agenten; ein neuer Agent bekommt seinen eigenen Token und ein eigenes Setup für externe Dienste.',
+      '- Liste Prozesse nur mit `ps -axo pid,ppid,lstart,comm` auf; `ps aux` und `pgrep -fl` sind verboten (sie können den Token eines anderen Prozesses ausgeben). Eine vollständige Befehlszeile rufst du nur für einen bekannten eigenen Prozess ab, und du schreibst sie nie in eine Nachricht oder auf eine Karte.',
     ]
     case 'mcp-list-channel': return [
       '## `claude mcp list` und ein Kind-`claude`',

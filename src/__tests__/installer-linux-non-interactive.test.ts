@@ -53,10 +53,11 @@ const AUTH_FN = between(SCRIPT, 'service_auth_present() {', '\n}\n')
 
 type Env = Record<string, string>
 // Run a script; stdin is a sentinel line, so a prompt that reads stdin would show STDIN-WAS-READ in a variable.
+// SHLVL: without it, and with a socket on stdin, bash takes itself for a remote shell and reads the developer's ~/.bashrc.
 // LANGDEDEFAULT1219: the German edition defaults to de; the Hungarian messages below are pinned with MARVEEN_LANG=hu
 // (an empty MARVEEN_LANG in env means: not set).
 const bash = (script: string, env: Env = {}, input = 'STDIN-WAS-READ\nSTDIN-WAS-READ\nSTDIN-WAS-READ\n') =>
-  spawnSync('bash', ['-c', script], { encoding: 'utf8', input, env: { PATH: process.env.PATH ?? '', MARVEEN_LANG: 'hu', ...env } })
+  spawnSync('bash', ['-c', script], { encoding: 'utf8', input, env: { PATH: process.env.PATH ?? '', SHLVL: '1', MARVEEN_LANG: 'hu', ...env } })
 
 // A checkout with the pre-placed token (the official auth path of the mode).
 const checkout = (withToken = true, withPkg = true) => {

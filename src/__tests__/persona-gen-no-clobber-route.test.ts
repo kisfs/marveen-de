@@ -38,7 +38,7 @@ const h = vi.hoisted(() => ({
 // PERSONAESC1107: the install's agent-text language, Hungarian unless a case sets it.
 vi.mock('../web/agent-text-lang.js', async (importOriginal) => {
   const orig = await importOriginal<typeof import('../web/agent-text-lang.js')>()
-  return { ...orig, agentTextLang: () => h.lang }
+  return { ...orig, agentTextLang: () => h.lang, ownerTextLang: () => h.lang }
 })
 
 vi.mock('../web/agent-config.js', async (importOriginal) => {
@@ -280,7 +280,9 @@ describe('POST /api/agents: the placeholder on an English install (PERSONAESC110
     for (const f of ['CLAUDE.md', 'SOUL.md']) {
       expect(read(f), f).toContain('**NOTE: this is a TEMPLATE.**')
       expect(read(f), f).not.toContain('SABLON')
-      expect(read(f).split('\n').filter((l) => /[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]/.test(l)), f).toEqual([])
+      // The placeholder itself: the shared sections after it quote two fixed Hungarian phrases on every install.
+      const placeholder = read(f).split('\n## Memory system\n')[0]
+      expect(placeholder.split('\n').filter((l) => /[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]/.test(l)), f).toEqual([])
     }
     expect(read('CLAUDE.md')).toContain("with the user, the user's language")
     expect(existsSync(join(dir(), PERSONALITY_PENDING_SENTINEL))).toBe(true)

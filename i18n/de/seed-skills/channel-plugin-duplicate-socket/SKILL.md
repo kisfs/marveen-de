@@ -11,13 +11,13 @@ description: Wenn in der Marveen-Flotte ein neues Kanal-Plugin (slack-channel, t
 - Mehrere claude-Prozesse laufen gleichzeitig mit dem Flag `--channels` in der Flotte
 
 ## Vorgehen
-1. `ps aux | grep server.ts | grep -v grep` -- zähle, wie viele slack-channel-server.ts-Prozesse laufen
+1. `pgrep -f server.ts` -- zähle, wie viele slack-channel-server.ts-Prozesse laufen
 2. Bei >1 Instanz: `ps -o pid,ppid,command -p <pid>` für jeden Elternprozess. Am Ende der ppid-Kette sollte `claude --continue ... --channels plugin:...` stehen. Nennt das Flag `--channels` NICHT dieses Plugin, wurde das Plugin zusätzlich aus `enabledPlugins` geladen.
 3. Prüfe die benutzerweite Aktivierung: `grep -A5 enabledPlugins ~/.claude/settings.json`. Steht das problematische Plugin hier auf `true`, lädt es jeder Agent.
 4. Überschreibe es auf Projektebene: `<projekt>/.claude/settings.json` -> `{"enabledPlugins": {"<plugin>@<marketplace>": false}}`. Projekt > Benutzer (Vorrang).
 5. In der projektweiten settings.json des betreffenden Agenten selbst LASS es auf `true`; dort bleibt es ausdrücklich aktiviert.
 6. Beende die überflüssigen Kanal-Prozesse (kill <pid>) oder starte die tmux-Session neu, in der sie laufen.
-7. Überprüfen: `ps aux | grep server.ts | grep -v grep` -- das Plugin sollte nur in der Session auf Agentenebene laufen.
+7. Überprüfen: `pgrep -f server.ts` -- das Plugin sollte nur in der Session auf Agentenebene laufen.
 
 ## Stolperfallen
 - Der Socket-Mode-Fehler ist STILL: Slack verteilt die Last zweier aktiver Socket-Mode-Verbindungen ungefähr reihum, daher geht die HÄLFTE der Events an den "nicht zuhörenden" server.ts und wird dort verworfen. KEINE Warnung, KEIN Fehler -- nur "Nachrichten verschwinden".
@@ -28,6 +28,6 @@ description: Wenn in der Marveen-Flotte ein neues Kanal-Plugin (slack-channel, t
 - **Falle der VERWALTETEN Positivliste (Claude Code 2.1.143)**: `allowedChannelPlugins` ist eine VERWALTETE Einstellung (Admin-Richtlinie auf Systemebene). Unter macOS liegt sie in `/Library/Application Support/ClaudeCode/managed-settings.json`. Weder die benutzerweite `~/.claude/settings.json` noch die `.claude/settings.json` auf Projektebene reicht -- der tmux-Bereich zeigt die Warnung "plugin:X · not on the approved channels allowlist". Die MCP-Plugin-Tools sind trotzdem verbunden (8 Tools), ABER Claude Code deaktiviert den eingehenden Benachrichtigungsweg `notifications/claude/channel` in den Chat. server.ts empfängt die Events (es schreibt in sessions/, ein Smoke-Test bestätigt es), aber Claude Code verschluckt sie -- der Bereich bleibt untätig, und es erscheint kein `<channel source="slack" ...>`-Tag. Lösung: Für `mkdir -p "/Library/Application Support/ClaudeCode"` + das Anlegen der managed-settings.json mit allowedChannelPlugins ist sudo nötig.
 
 ## Überprüfung
-- 1 slack-channel-server.ts-Prozess läuft (`pgrep -af 'slack-channel.*server.ts' | wc -l` == 1)
+- 1 slack-channel-server.ts-Prozess läuft (`pgrep -f 'slack-channel.*server.ts' | wc -l` == 1)
 - Sein Elternprozess gehört zum AGENTEN (`ps -o command -p <ppid>` enthält den Namen des Agenten oder das Flag `--channels plugin:slack-channel`)
 - Die DM des Inhabers erscheint im tmux-Bereich des Slack-Agenten in einem `<channel source="slack" ...>`-Tag

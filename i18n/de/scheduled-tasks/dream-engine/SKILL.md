@@ -22,77 +22,7 @@ Warum: Die anderen Bereiche betrachten nur die letzten 24 Stunden von gestern, e
 - Ein Skill-Patch nur so, wie es die Kategorie `skill_patch` in `{{INSTALL_DIR}}/store/autonomy-config.json` erlaubt. Fehlt die Konfiguration oder die Kategorie, behandle sie als `level 1` (fail closed). `level 1` oder `level 2`: Der fertige Patch kommt als "Owner decision: ..." in die DREAM.md (nicht patchen). `level 3`: nur die eigenen Skills des laufenden Agenten; ein globaler Skill nur über `POST /api/skills/propose`.
 - Patche nur dort, wo es eine Versionshistorie gibt: eine von git verfolgte Datei oder der Vorschlagsweg (er behält die vorherige Version). Überall sonst ist der fertige Patch eine "Owner decision: ...".
 
-1. Quellen, 30 Tage, JEDER Agent, über das Hilfsprogramm (siehe "Datenzugriff" unten; KEIN `sqlite3`). ZUERST eine Größenprobe, denn das vollständige Lesen kann mehrere hunderttausend Zeichen umfassen (gemessen an einer Flotte mit 14 Agenten: 803 Protokollzeilen, etwa 481.000 Zeichen, dazu etwa 336.000 in kalten Erinnerungen), und eine abgeschnittene Ausgabe wirkt genauso selbstsicher wie eine vollständige. Der Block unten läuft in drei Modi, ersetze das Wort `probe`: `probe` (Größenprobe, Zeilen und Zeichensumme pro Agent, kein Rohtext), `log <agent> <from> <to>` (die Tagesprotokolle eines Durchgangs; die Tage zählen rückwärts, 29 = der 30. Tag, 0 = heute), `cold <agent>` (die kalten Erinnerungen eines Agenten: Lehren, Fehler, Entscheidungen, 300 Zeichen pro Zeile).
-```bash
-# Size probe: rows and characters per agent, no raw text yet
-python3 -I - probe <<'PY'
-import datetime, json, subprocess, sys, time
-API = ["bash", "{{INSTALL_DIR}}/scripts/marveen-api.sh"]
-def api(*args):
-    r = subprocess.run(API + list(args), capture_output=True, text=True, timeout=120)
-    if r.returncode != 0:
-        raise SystemExit(f"ERROR: {' '.join(args)} -> rc={r.returncode} {r.stderr.strip()[:200]}")
-    return json.loads(r.stdout)
-today = datetime.date.today()
-since = int(time.time()) - 2592000  # 30 days, in seconds
-def logs(ag, hi, lo):  # days back, hi >= lo (29 = the 30th day back, 0 = today)
-    out = []
-    for d in range(hi, lo - 1, -1):
-        day = (today - datetime.timedelta(days=d)).isoformat()
-        out += [(day, e) for e in api("daily-log-read", ag, "--date", day)]
-    return out
-def listing(ag, tier):  # every row of a tier: 200 a page (the server's cap), each id once, at most 100 pages
-    rows, ids, off, moved, last = [], set(), 0, False, None
-    for _ in range(100):  # page cap: a helper that always answers a full page must not spin forever
-        page = api("memory-list", ag, tier, "--limit", "200", "--offset", str(off), "--json")
-        new = page
-        if last is not None:  # a later page starts one row back: its first row must be the last row of the page before
-            if page and page[0]["id"] == last:
-                new = page[1:]
-            else:
-                moved = True  # the boundary shifted (a row left or came in above it): a row may have been skipped
-        for m in new:
-            if m["id"] in ids:
-                moved = True  # a row came twice: the list moved between pages, so another may have been skipped
-            else:
-                ids.add(m["id"])
-                rows.append(m)
-        if len(page) < 200:
-            return rows, moved, False
-        last, off = page[-1]["id"], off + 199
-    return rows, moved, True
-def cold(ag):
-    rows, moved, capped = listing(ag, "cold")
-    keep = sorted((m for m in rows if int(m["created_at"]) > since), key=lambda m: int(m["created_at"]))
-    return keep, moved or capped
-def cut_note(cut):
-    return "| the list moved while paging or hit 100 pages: it may be cut" if cut else ""
-mode = sys.argv[1:]
-if mode == ["probe"]:
-    agents = ["{{MAIN_AGENT_ID}}"] + [a["name"] for a in api("agents-list") if a.get("name") != "{{MAIN_AGENT_ID}}"]
-    for ag in agents:
-        L = logs(ag, 29, 0)
-        C, cut = cold(ag)
-        print(ag, "| log rows:", len(L), "chars:", sum(len(e["content"]) for _, e in L),
-              "| cold rows:", len(C), "chars:", sum(len(m["content"][:300]) for m in C),
-              cut_note(cut))
-elif len(mode) == 4 and mode[0] == "log":
-    ag, hi, lo = mode[1], int(mode[2]), int(mode[3])
-    for day, e in logs(ag, hi, lo):
-        print(ag, "|", day, "|", e["content"])
-elif len(mode) == 2 and mode[0] == "cold":
-    C, cut = cold(mode[1])
-    for m in C:
-        print(mode[1], "|", m["content"][:300].replace("\n", " "))
-    print("cold rows read:", len(C), cut_note(cut))
-else:
-    raise SystemExit("usage: probe | log <agent> <from> <to> | cold <agent>")
-PY
-```
-   Lies in Durchgängen von höchstens 100.000 Zeichen: ein Durchgang pro Agent (`log <agent> 29 0`, danach `cold <agent>`), und wenn ein Agent allein darüber liegt, pro Woche dieses Agenten (`log <agent> 29 23`, `log <agent> 22 16` und so weiter). Behalte zwischen den Durchgängen nur eine Zeile pro gefundenem Fehler (Datum, Agent, kurze Beschreibung), nicht den Rohtext.
-   Die kalten Erinnerungen kommen aus `memory-list`, höchstens 200 Zeilen pro Aufruf, die zuletzt gelesenen zuerst; der Block blättert mit dem Schalter `--offset`, bis eine kurze Seite kommt (höchstens 100 Seiten), jede Seite beginnt eine Zeile zurück (die überlappende Zeile muss die letzte Zeile der vorigen Seite sein), und er zählt jede Zeile einmal. Meldet der Block für einen Agenten, dass sich die Liste beim Blättern verschoben hat oder 100 Seiten erreicht wurden, kann dort eine Zeile übersprungen worden sein: Für diesen Agenten steht in der Ausgabezeile nicht "X of Y", sondern "X cold rows read, the list may be cut", dasselbe kommt in den Abschnitt `## ⚠️ Errors`, und der Bereich kann für diesen Agenten nicht "None" sagen, genau wie bei einem Durchgang, der nicht gelesen wurde.
-   Die Ausgabezeile nennt die gelesenen Zeilen von den vorhandenen ("30 days, 803 of 803 log rows, 1129 of 1129 cold rows"). Ein Durchgang, der nicht gelesen werden konnte, kommt in den Abschnitt `## ⚠️ Errors`, mit Nennung des Agenten und der Woche; "None" kann dann für den Bereich nicht geschrieben werden.
-   Führt der Inhaber das Protokoll auch anderswo (z. B. in einem Notizen-Vault) und nennt die CLAUDE.md es, lies auch das, mit derselben Durchgangsregel.
+1. Quellen, 30 Tage, JEDER Agent, über das Hilfsprogramm. **PFLICHTLEKTÜRE, der du beim Lesen der Quelle folgst**: `~/.claude/scheduled-tasks/dream-engine/references/dream-engine-bucket0-forras.md` (die Abfrage und die Regeln der Durchgänge). ZUERST die Größenprobe, dann Durchgänge von höchstens 100.000 Zeichen. Die Ausgabezeile nennt die gelesenen Zeilen von den vorhandenen. Ließ sich ein Durchgang nicht lesen, oder meldet der Block eine verschobene oder abgeschnittene Liste, kommt das in den Abschnitt `## ⚠️ Errors`, und "None" darf für den Bereich nicht geschrieben werden. Dasselbe gilt, wenn die Referenzdatei fehlt: Überspring den Bereich, nenne den Bereich und die Datei in den Errors, und ergänze ihn nicht aus dem Gedächtnis.
 2. Gruppiere nach Thema (z. B. "freigegebener Text ging nicht wortgetreu hinaus", "ungeprüfte Behauptung über einen ausgehenden Zustand", "Aussage in der Gegenwartsform aus einer veralteten Karte"). Ein Thema = mindestens 2 Fälle an VERSCHIEDENEN Tagen.
 3. Prüfe bei jedem Thema, ob es eine ABSICHERUNG gibt: ein maschinelles Gate (Hook), einen Skill-Schritt (grep in den Skill-Ordnern), eine Regel in der CLAUDE.md. Gibt es eine, aber der jüngste Fall trat NACH ihrer Einführung auf, hält die Absicherung nicht: Behebe auch das.
 4. Behebe an der Stelle, an der der nächste Agent seine LETZTE Entscheidung trifft, innerhalb der Grenze oben. Priorität: maschinelle Prüfung > ein Schritt im aufrufenden Skill (Stolperfalle + Prüfbefehl) > eine Regelzeile. Eine maschinelle Prüfung, eine Regelzeile in der `CLAUDE.md` und jede Änderung an der Persona oder am Verhalten eines anderen Agenten sind immer "Owner decision: ..."-Zeilen mit dem fertigen Text; dieser Bereich selbst schreibt nur einen Skill-Schritt, und nur so, wie `skill_patch` es erlaubt. Jede Änderung, die er vornimmt, kommt in einen Nachweis, der nicht überschrieben wird: das Tagesprotokoll (`POST /api/daily-log`, die ID des laufenden Agenten) mit der Datei, dem sha256 des vorherigen Inhalts (`shasum -a 256 <file>` vor dem Schreiben) und einer einzeiligen Zusammenfassung, und dieselbe Datei und derselbe Hash in `where` und `prev_hash` der Zustandsdatei. Die DREAM.md wird jede Nacht überschrieben, eine Zeile dort ist also kein Nachweis.
@@ -173,108 +103,12 @@ Ausgabe: 0-2 konkrete Skill-Vorschläge. Für jeden: Titel + 1 Satz Begründung 
 
 ### Bereich 2: 🧹 Gedächtnis-Gesundheit (KEIN Löschen, Verschieben in die Stufe KALT)
 
-```bash
-# Vectorization: the backfill embeds the memories that have no vector yet (with Ollama), and says how many it found.
-# attempted = this many memories had no vector; embedded = this many were filled now; failed = this many were not.
-# Exit code 1 (the server answered 502): there was something to fill and none of it worked, i.e. the embedding
-# backend is down. That is an error, not "nothing to do": into Errors.
-bash {{INSTALL_DIR}}/scripts/marveen-api.sh memory-backfill
-```
-
-Veraltete Stufe heiß (heiße Erinnerungen, die zuletzt vor mehr als 7 Tagen geschrieben wurden) und exakte Duplikate, pro Agent:
-```bash
-python3 -I - <<'PY'
-import json, subprocess, time
-from collections import defaultdict
-API = ["bash", "{{INSTALL_DIR}}/scripts/marveen-api.sh"]
-def api(*args):
-    r = subprocess.run(API + list(args), capture_output=True, text=True, timeout=120)
-    if r.returncode != 0:
-        raise SystemExit(f"ERROR: {' '.join(args)} -> rc={r.returncode} {r.stderr.strip()[:200]}")
-    return json.loads(r.stdout)
-agents = ["{{MAIN_AGENT_ID}}"] + [a["name"] for a in api("agents-list") if a.get("name") != "{{MAIN_AGENT_ID}}"]
-cut = int(time.time()) - 604800  # seven days, in seconds
-def last_write(m):
-    # the AGE decides, not how often it is read: updated_at, or created_at when updated_at is empty
-    return int(m.get("updated_at") or m["created_at"])
-def listing(ag, tier):  # every row of a tier: 200 a page (the server's cap), each id once, at most 100 pages
-    rows, ids, off, moved, last = [], set(), 0, False, None
-    for _ in range(100):  # page cap: a helper that always answers a full page must not spin forever
-        page = api("memory-list", ag, tier, "--limit", "200", "--offset", str(off), "--json")
-        new = page
-        if last is not None:  # a later page starts one row back: its first row must be the last row of the page before
-            if page and page[0]["id"] == last:
-                new = page[1:]
-            else:
-                moved = True  # the boundary shifted (a row left or came in above it): a row may have been skipped
-        for m in new:
-            if m["id"] in ids:
-                moved = True  # a row came twice: the list moved between pages, so another may have been skipped
-            else:
-                ids.add(m["id"])
-                rows.append(m)
-        if len(page) < 200:
-            return rows, moved, False
-        last, off = page[-1]["id"], off + 199
-    return rows, moved, True
-stale, newest = [], 0
-for ag in agents:
-    hot, hot_moved, hot_capped = listing(ag, "hot")
-    warm, warm_moved, warm_capped = listing(ag, "warm")
-    for tier, rows, moved, capped in (("hot", hot, hot_moved, hot_capped), ("warm", warm, warm_moved, warm_capped)):
-        if moved:
-            print(f"WARNING: {ag}/{tier}: the list moved while paging, a row may have been skipped")
-        if capped:
-            print(f"WARNING: {ag}/{tier}: hit 100 pages, {len(rows)} rows read, the list is cut")
-    for m in hot:
-        if last_write(m) < cut:
-            stale.append(m)
-            newest = max(newest, last_write(m))
-    seen = defaultdict(list)
-    for m in hot + warm:
-        seen[m["content"].strip()].append(m)
-    for same in seen.values():
-        if len(same) > 1:
-            keep = max(same, key=last_write)
-            print("DUPLICATE", ag, "| kept:", keep["id"], "| to cold:", ",".join(str(m["id"]) for m in same if m is not keep))
-print("STALE hot:", len(stale), "| newest last write:",
-      time.strftime("%Y-%m-%d %H:%M", time.localtime(newest)) if newest else "-")
-for m in sorted(stale, key=last_write):
-    print(m["id"], "|", m["agent_id"], "|", time.strftime("%Y-%m-%d", time.localtime(last_write(m))), "|",
-          m["content"][:120].replace("\n", " "))
-PY
-```
-Der Filter ist der Zeitpunkt des letzten Schreibvorgangs (`updated_at`, oder `created_at`, wenn dieses leer ist), nicht wie oft eine
-Zeile gelesen wird (DREAMHOTKOR916): `accessed_at` wird von der Gedächtnissuche und vom Heartbeat bei jedem
-Lesen aktualisiert, häufig gelesene Zeilen würden also nie altern (2026-09-16: 38 von 57 heißen Zeilen waren so). So
-fällt auch eine alte Zeile, die heute neu geschrieben wurde, nicht heraus.
-
-Der Block oben liest nur: Er liest jede Seite jedes Agenten und gibt erst dann die Kandidaten aus. Das
-Verschieben kommt NACH dem Lauf des Blocks, anhand der ausgegebenen ID-Liste: Ein eigenes Verschieben würde die Zeilen auf den
-noch nicht gelesenen Seiten verschieben, und eine Zeile würde übersprungen.
-
-**PFLICHT VOR DEM MASSEN-VERSCHIEBEN:** Sieh dir die ANZAHL und das Datum des neuesten Treffers an. Ist das
-heute, ist der Filter falsch: Hör auf. Das Verschieben muss auf GENAU der ausgegebenen ID-Liste laufen, wiederhole den Filter nicht
-(am 2026-07-30 und 31 verschob ein falscher Filter Zeilen vom selben Tag in die Stufe kalt, und ohne ID-Liste ließen sie sich nur
-anhand einer Inhaltsstichprobe wiederherstellen).
-
-Vorgänge:
-1. Nicht vektorisierte Erinnerungen: Melde, wie viele das Backfill gefunden und gefüllt hat.
-2. Veraltete Einträge der Stufe heiß → in die Stufe KALT. Nie löschen.
-3. Exakt doppelter Inhalt: Melde ihn und verschiebe die älteren Kopien in die Stufe kalt.
-
-Das Verschieben läuft Erinnerung für Erinnerung über das Hilfsprogramm (nur die Kategorie ändert sich; Inhalt und Inhaber bleiben):
-```bash
-bash {{INSTALL_DIR}}/scripts/marveen-api.sh memory-move <ID> cold {{MAIN_AGENT_ID}}
-```
-Bei der Erinnerung eines Sub-Agenten kann die Antwort eine Warnung `owner_mismatch` enthalten: Das ist erwartet, die Zeile gehört nicht
-dem Hauptagenten, und das Verschieben hat trotzdem stattgefunden.
-
-**DER BEWEIS FÜR DEN ERFOLG IST DAS ZURÜCKLESEN, nicht der Exit-Code (2026-08-07, gemessen auf dem alten SQL-Weg:
-`changes()` zeigte 0 für 14 erfolgreiche Verschiebungen).** Nach dem Verschieben: `memory-get <ID>` für jede verschobene ID
-(`category` = `cold`), und die Abfrage oben erneut ausführen (die verschobenen IDs erscheinen darin nicht mehr). Das falsche
-Instrument lügt stillschweigend, auch in die pessimistische Richtung: Führe das Verschieben nicht noch einmal aus, nur weil eine
-Zahl 0 zeigte.
+Die Abfragen und die Schritte des Verschiebens stehen in der Referenzdatei: `~/.claude/scheduled-tasks/dream-engine/references/dream-engine-bucket2-memoria.md`. **PFLICHTLEKTÜRE, bevor du irgendetwas verschiebst.** Fehlt diese Datei, überspring den Bereich und nenne den Bereich und die Datei im Abschnitt `## ⚠️ Errors`; ergänze ihn nicht aus dem Gedächtnis. Ihre Regeln:
+- Zuerst die Vektorisierung (`memory-backfill`): Melde, wie viele es gefunden und gefüllt hat. Exit-Code 1 ist ein Fehler, nicht "nichts zu tun": in die Errors.
+- Veraltete Stufe heiß (zuletzt vor mehr als 7 Tagen geschrieben) → in die Stufe KALT. Nie löschen. Das Alter ist der Zeitpunkt des letzten Schreibvorgangs, nicht wie oft die Zeile gelesen wird.
+- Exakt doppelter Inhalt: Melde ihn und verschiebe die älteren Kopien in die Stufe kalt.
+- **Vor dem Massen-Verschieben** sieh dir die Anzahl und das Datum des neuesten Treffers an. Ist das heute, ist der Filter falsch: Hör auf. Das Verschieben muss auf genau der ausgegebenen ID-Liste laufen.
+- **Der Beweis für den Erfolg ist das Zurücklesen**, nicht der Exit-Code: `memory-get <ID>` für jede verschobene ID, und die Abfrage erneut ausführen.
 
 Ausgabe: eine kurze Statistik ("X memories moved to the cold tier, Y unvectorized resolved").
 
@@ -318,7 +152,7 @@ aus: Folge dann dem Vorgehen unten.
 
 **VORGEHEN: Wenn die Abfrage eines Bereichs MIT EINEM FEHLER SCHEITERT, ist das kein leeres Ergebnis, sondern fehlende Eingabe.** Entweder korrigierst du sie und führst sie im selben Lauf erneut aus, oder du hältst im Abschnitt `## ⚠️ Errors` der DREAM.md fest, dass der betreffende Bereich mit gekürzter Eingabe gearbeitet hat. Stillschweigend weiterzumachen ist die schlechteste Option, denn die Ausgabe sieht genauso selbstsicher aus.
 
-Ausgabe: 3 Zeilen, jede im Format `<project>: <card title / action> -- <reason in 1 sentence>`.
+Ausgabe: 3 Zeilen, jede im Format `<project>: <card title / action>. <reason in 1 sentence>`.
 
 ### Bereich 4: 🌐 Externe Gelegenheiten (Empfehlungen für neue Skill-Repos)
 
@@ -360,7 +194,7 @@ Ausgabe: 0-3 Vorschläge: "skill <name> is stale (last use >30 days), deletion o
 ## Ausgabeformat (DREAM.md)
 
 ```markdown
-# 💭 Dream Engine -- 2026-05-12 02:07
+# 💭 Dream Engine, 2026-05-12 02:07
 
 ## 🔁 Recurring errors (30 days, X of Y log rows, X of Y cold rows read)
 - <theme> (N cases): <WHAT WAS DONE> (or "fixed on <date> in <where>, N cases since", or "Owner decision: ...")
@@ -372,7 +206,7 @@ Ausgabe: 0-3 Vorschläge: "skill <name> is stale (last use >30 days), deletion o
 346 / 346 vectorized, 5 moved hot→cold, 0 duplicates.
 
 ## 🎯 Top 3 suggestions for tomorrow
-1. <project>: <action> -- <reason>
+1. <project>: <action>. <reason>
 2. ...
 3. ...
 
@@ -385,15 +219,15 @@ Ausgabe: 0-3 Vorschläge: "skill <name> is stale (last use >30 days), deletion o
 
 ## Regeln
 
-- **LIES DIE DREAM.md ZUERST, erst dann überschreib sie (2026-08-15 02:1x, jede Nacht ein verschwendeter Aufruf).** Die Datei wird jede Nacht überschrieben, aber Write verweigert eine Datei, die du in diesem Lauf nicht gelesen hast (`File has not been read yet`). Lesen musst du sie ohnehin: Die VORIGE Kopie des Abschnitts "External opportunity" ist die maßgebliche Quelle dafür, wann die Suche zuletzt gelaufen ist. Ein Read am Anfang des Laufs bringt dir also zwei Dinge auf einmal und erspart einen fehlgeschlagenen Schreibvorgang.
+- **LIES DIE DREAM.md ZUERST, erst dann überschreib sie**: Write verweigert eine Datei, die du in diesem Lauf nicht gelesen hast, und die VORIGE Kopie des Abschnitts "External opportunity" sagt, wann die Suche zuletzt gelaufen ist. (Die Fälle hinter den Regeln unten: `~/.claude/scheduled-tasks/dream-engine/references/dream-engine-esetek.md`.)
 - Schick KEINE Nachricht in den Kanal. Die DREAM.md wird vom Morgen-Briefing (07:30) verschickt.
-- Die `Bash`- und Dashboard-API-Aufrufe sind alle lokal: keinerlei externer API-Aufruf (außer bei Bedarf das Ollama-Embedding). Öffne die Datenbank nicht direkt (`sqlite3`, das Python-Modul `sqlite3`).
+- Die `Bash`- und Dashboard-API-Aufrufe sind alle lokal: keinerlei externer API-Aufruf (außer bei Bedarf das Ollama-Embedding und die höchstens wöchentliche WebSearch von Bereich 4). Öffne die Datenbank nicht direkt (`sqlite3`, das Python-Modul `sqlite3`).
 - Wenn es ein Hindernis gibt (z. B. DB-Lock, fehlendes Embedding-Modell), füge am Ende der DREAM.md einen Abschnitt `## ⚠️ Errors` hinzu: Ich sehe ihn am Morgen.
-- **GEDANKENSTRICH-GATE VOR DEM SCHLIESSEN DER DATEI, UND DAS GATE VERHINDERT DAS SCHREIBEN, es meldet nicht nur (2026-08-08, ertappt)**: Die DREAM.md ist KEINE interne Notiz, sondern AUSGEHENDER Text: Das Morgen-Briefing bringt sie in den Kanal. Also gilt auch für sie die feste Regel des Inhabers (nie ein Gedankenstrich), sie stand nur bisher nirgends in dieser Aufgabe, und im Lauf vom 2026-08-08 sind SECHS Gedankenstriche in die Datei geraten. Die Lehre ist allgemeiner, und noch am selben Abend hat sie auf zwei anderen Flächen schon angeschlagen: **Ein Ausgangs-Gate gehört nicht zur ART des Textes, sondern zum AKT des Veröffentlichens**: Wenn du es nur in einen Pfad eingebaut hast, lässt der andere den Text stillschweigend durch.
+- **GEDANKENSTRICH-GATE VOR DEM SCHLIESSEN DER DATEI, UND DAS GATE VERHINDERT DAS SCHREIBEN**, es meldet nicht nur: Die DREAM.md ist KEINE interne Notiz, sondern AUSGEHENDER Text, das Morgen-Briefing bringt sie in den Kanal. Die feste Regel des Inhabers (nie ein Gedankenstrich) gilt auch für sie.
   ```bash
   N=$(grep -oE '—|–|―' DREAM.md | wc -l | tr -d ' '); echo "dash=$N"
   [ "$N" = "0" ] || { echo "STOP: em dash in DREAM.md, fix it before you close the file"; }
   ```
-  Korrigiere die Datei mit Python (` — ` -> ` -- `, danach jeden verbleibenden langen Strich -> `--`), LIES sie danach ZURÜCK und führe den grep erneut aus.
-- **UND DAS GATE HAT SICH WIEDERHOLT, WEIL DAS SCHREIBEN AUF DIE PLATTE ES NICHT SCHARF SCHALTET (2026-08-11, dieselben sechs Gedankenstriche)**: Am 08-08 kam das Gate oben hierher, auf die PLATTE, aber die laufende Runde bekommt den REGISTRIERTEN Prompt, und der enthält es nicht. Gemessen: auf der Platte 9142 Bytes und ein Treffer für `GONDOLATJEL-KAPU`, in `/api/schedules` 8147 Bytes und NULL. Das Gate ist also seit dem Schreiben kein einziges Mal gelaufen, und die DREAM.md vom 08-11 ist trotzdem mit sechs Gedankenstrichen entstanden. **Die Lehre betrifft nicht den Gedankenstrich: Jede hier hineingeschriebene Stolperfalle einer geplanten Aufgabe EXISTIERT NICHT, solange der registrierte Prompt nichts davon weiß** (`project_scheduled_task_rules`: die Datei ist nicht die Registrierung). Der Lauf darf das Gate also NICHT nur von hier erwarten: Führe es vor dem Schließen der `DREAM.md` aus, auch wenn es nicht in dem Prompt steht, den du bekommen hast. Das Synchronisieren muss auf dem richtigen Weg erfolgen (auf der Platte steht ein Platzhalter `{{BOT_NAME}}`, im registrierten Prompt ist der Name fest eingebrannt, eine rohe Kopie würde ihn also kaputt machen); der offene Punkt steht auf der Karte `TASKSYNC811`.
-- Schreib zum Abschluss ans Ende der DREAM.md: `*{{BOT_NAME}}, 02:XX -- now I go to sleep too.*`
+  Korrigiere die Datei mit Python (` — ` -> `: ` oder `, `, danach jeden verbleibenden langen Strich -> `-`; NICHT zu ` -- `, auch das hält das Ausgangs-Gate an), LIES sie danach ZURÜCK und führe den grep erneut aus.
+- Führe dieses Gate vor dem Schließen der `DREAM.md` aus, auch wenn es nicht in dem Prompt steht, den du bekommen hast: Die laufende Runde bekommt den registrierten Text, und der kann hinter dem auf der Platte zurückliegen.
+- Schreib zum Abschluss ans Ende der DREAM.md: `*{{BOT_NAME}}, 02:XX. Now I go to sleep too.*`

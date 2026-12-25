@@ -1436,12 +1436,9 @@ else
       remove_secret_export_from_rc CLAUDE_CODE_OAUTH_TOKEN
       ensure_secret_reader_in_rc CLAUDE_CODE_OAUTH_TOKEN "$INSTALL_DIR/store/.claude-oauth-token" file
       CLAUDE_AUTH_ENV_LINE="CLAUDE_CODE_OAUTH_TOKEN=${OAUTH_TOKEN_INPUT}"
-      # Ellenorzes
-      if claude auth status &>/dev/null; then
-        ok "$(_t inst.u078)"
-      else
-        warn "$(_t inst.u079)"
-      fi
+      # No claim here (INSTAUTHSTATUS1223): `claude auth status` reports a login for a wrong token too. The live probe
+      # below is the check.
+      echo -e "  ${DIM}$(_t linux.oauth_given)${NC}"
     else
       warn "$(_t inst.u080)"
     fi

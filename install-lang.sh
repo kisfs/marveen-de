@@ -505,6 +505,14 @@ _t() {
     en:linux.sshd_lock_nonadmin) echo "SSH: tightening the sshd setting needs root; an administrator should run:" ;;
     hu:linux.sshd_lock_nonadmin) echo "SSH: az sshd-beállítás szigorításához rendszergazda kell; ő futtassa:" ;;
     de:linux.sshd_lock_nonadmin) echo "SSH: Um die sshd-Einstellung zu verschärfen, braucht es Root-Rechte; ein Administrator sollte Folgendes ausführen:" ;;
+    # BRIDGESSHDSTREAMLOCALMAC1207: said before macOS may ask for the password.
+    # LANGDESYNC1225: INSTAUTHSTATUS1223's line, moved into the table (hu byte-identical).
+    en:linux.oauth_given) echo "OAuth token given. The next test shows whether it works." ;;
+    hu:linux.oauth_given) echo "OAuth token megadva. Hogy mukodik-e, azt a kovetkezo teszt mutatja meg." ;;
+    de:linux.oauth_given) echo "OAuth-Token eingegeben. Ob er funktioniert, zeigt der nächste Test." ;;
+    en:macos.sshd_lock_notice) echo "SSH: tightening one SSH setting for your user; macOS may ask for your password for this." ;;
+    hu:macos.sshd_lock_notice) echo "SSH: szigorítunk egy SSH-beállítást a felhasználódra; ehhez a macOS kérheti a jelszavadat." ;;
+    de:macos.sshd_lock_notice) echo "SSH: Eine SSH-Einstellung für deinen Benutzer wird verschärft; macOS fragt dafür eventuell nach deinem Passwort." ;;
     en:linux.nonadmin_skips) echo "Without sudo, the semantic memory (ollama) and the bumblebee supply-chain scan are left out; they need root and are not part of --admin-prereq yet." ;;
     hu:linux.nonadmin_skips) echo "Sudo nélkül a szemantikus memória (ollama) és a bumblebee ellátási-lánc vizsgálat kimarad; ezek root jogot kérnek, és az --admin-prereq még nem tartalmazza őket." ;;
     de:linux.nonadmin_skips) echo "Ohne sudo entfallen das semantische Gedächtnis (ollama) und der Bumblebee-Lieferkettenscan; sie brauchen root und sind noch nicht Teil von --admin-prereq." ;;
