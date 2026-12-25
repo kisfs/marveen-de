@@ -28,11 +28,18 @@ decision JSON when blocking. Token/state dir resolution mirrors the plugin
 """
 import sys, os, json, glob, time, urllib.request
 
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from hook_lang import install_lang  # LANGDEHOOKS1221
+except Exception:  # a legacy copy without its sibling: the old behavior
+    def install_lang(start=None):
+        return "hu"
+
 # #2269: the CLI writes its OWN lines into the transcript as assistant messages (the session-limit
 # wall "You've hit your session limit · resets 12am (UTC)", the usage limit, an API error); the guaranteed fallback below
 # must never send such a line as the agent's answer (the progress watchdog did, before #2269). The
 # markers are the watchdog's: isApiErrorMessage, the model "<synthetic>", or a known prefix. Instead the placeholder says
-# the answer is late (OUTAGE_TEXT) and stays; no ledger row, so the open question stays open for the next session.
+# the answer is late (OUTAGE_TEXTS) and stays; no ledger row, so the open question stays open for the next session.
 # #2269: only a limit or error line is an outage; another CLI-written line ("No response
 # requested.") means the turn has no answer, and it takes the no-answer path: the placeholder goes, nothing is sent.
 SYNTHETIC_MODEL = "<synthetic>"
@@ -41,19 +48,39 @@ SYNTHETIC_PREFIXES = (
     "usage limit reached", "claude ai usage limit reached", "api error", "credit balance is too low",
     "invalid api key", "please run /login",
 )
-OUTAGE_TEXT = "⏳ A válasz egy átmeneti kiesés miatt késik."
+OUTAGE_TEXTS = {
+    "hu": "⏳ A válasz egy átmeneti kiesés miatt késik.",
+    "en": "⏳ The answer is delayed by a temporary outage.",
+    "de": "⏳ Die Antwort verzögert sich wegen einer vorübergehenden Störung.",
+}
 # #2269: a real fallback send goes into the conversation ledger (direction out), marked in the TEXT like the other
 # machine rows, not in the source column (ledger_lib.source_for() reads the newest source in any direction, and the reply
 # guard names the reply tool from it).
 LEDGER_PREFIX = "[telegram-progress-clear, fallback]"
 
-INSTRUCTION = (
-    "KÖTELEZŐ: erre a Telegram-üzenetre még NEM küldtél választ a Telegram "
-    "`reply` tool-lal (chat_id=%s). A CLI/transzkript szöveget a felhasználó a "
-    "Telegramon NEM látja — onnan nézve csak befagytál. Küldd el a válaszodat "
-    "MOST a `reply` tool-lal a megfelelő chat_id-vel. Ha tényleg nincs érdemi "
-    "válasz, akkor is küldj egy rövid visszaigazolást."
-)
+INSTRUCTIONS = {
+    "hu": (
+        "KÖTELEZŐ: erre a Telegram-üzenetre még NEM küldtél választ a Telegram "
+        "`reply` tool-lal (chat_id=%s). A CLI/transzkript szöveget a felhasználó a "
+        "Telegramon NEM látja — onnan nézve csak befagytál. Küldd el a válaszodat "
+        "MOST a `reply` tool-lal a megfelelő chat_id-vel. Ha tényleg nincs érdemi "
+        "válasz, akkor is küldj egy rövid visszaigazolást."
+    ),
+    "en": (
+        "MANDATORY: you have NOT yet answered this Telegram message with the Telegram "
+        "`reply` tool (chat_id=%s). The user does NOT see CLI/transcript text on "
+        "Telegram: from their side you simply froze. Send your answer NOW with the "
+        "`reply` tool using the right chat_id. If there is genuinely nothing "
+        "substantive to say, still send a short acknowledgement."
+    ),
+    "de": (
+        "PFLICHT: Auf diese Telegram-Nachricht hast du noch KEINE Antwort mit dem Telegram-Tool "
+        "`reply` gesendet (chat_id=%s). Den Text im CLI/Transkript sieht der Benutzer in "
+        "Telegram NICHT: Von dort aus wirkst du einfach eingefroren. Sende deine Antwort "
+        "JETZT mit dem Tool `reply` und der richtigen chat_id. Wenn es wirklich nichts "
+        "Inhaltliches zu sagen gibt, sende trotzdem eine kurze Bestätigung."
+    ),
+}
 
 
 def state_dir():
@@ -316,7 +343,7 @@ def main():
         # (PostToolUse) clears it when the reply finally goes out.
         chats = ", ".join(sorted({str(p.get("chat_id")) for p in pend}))
         log(sd, f"[enforce] blocking stop, no reply sent sid={sid} chats={chats}")
-        print(json.dumps({"decision": "block", "reason": INSTRUCTION % chats}))
+        print(json.dumps({"decision": "block", "reason": INSTRUCTIONS[install_lang(sd)] % chats}))
         return
 
     # Already nudged once (or loop guard tripped) and STILL no reply -> guaranteed
@@ -344,7 +371,7 @@ def main():
                 # No claim_send here: the outage edit sends nothing, so it must
                 # not consume the win-once marker of a later genuine delivery.
                 try:
-                    api(tok, "editMessageText", {"chat_id": cid, "message_id": mid, "text": OUTAGE_TEXT})
+                    api(tok, "editMessageText", {"chat_id": cid, "message_id": mid, "text": OUTAGE_TEXTS[install_lang(sd)]})
                 except Exception as e:
                     log(sd, f"[enforce] outage edit failed: {e}")
                 continue

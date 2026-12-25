@@ -47,6 +47,13 @@ base is overridable via TELEGRAM_API_BASE (tests point it at a local stub).
 """
 import datetime, os, glob, json, sys, time, subprocess, urllib.request
 
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from hook_lang import install_lang  # LANGDEHOOKS1221
+except Exception:  # a legacy copy without its sibling: the old behavior
+    def install_lang(start=None):
+        return "hu"
+
 # State dirs to scan: per-agent dirs under the fleet, plus the default dir.
 #
 # TGWDOGVAK913: this daemon is launched by launchd/systemd, and launchd does NOT
@@ -104,25 +111,35 @@ TURN_ANCHOR_SLACK_SEC = 120
 # Far below WEDGED_SEC because the hung-reply signal is precise. Env-tunable so
 # a live install can adjust without a code change.
 DEFAULT_WEDGED_UP_SEC = 180
-ERROR_TEXT = ("⚠️ Valami elakadt, és erre nem érkezett válasz. "
-              "Lehet, hogy újra kell indítani az ügynököt, vagy próbáld újra kicsit később.")
+ERROR_TEXTS = {
+    "hu": ("⚠️ Valami elakadt, és erre nem érkezett válasz. "
+           "Lehet, hogy újra kell indítani az ügynököt, vagy próbáld újra kicsit később."),
+    "en": ("⚠️ Something got stuck and this message never got an answer. "
+           "The agent may need a restart, or try again a bit later."),
+    "de": ("⚠️ Etwas ist hängen geblieben, und auf diese Nachricht kam keine Antwort. "
+           "Vielleicht muss der Agent neu gestartet werden, oder versuche es etwas später noch einmal."),
+}
 
 # #2269: the CLI writes its OWN lines into the transcript as assistant messages -- the session-limit
 # wall ("You've hit your session limit · resets 12am (UTC)"), the usage limit, an API error. Before #2269 this
 # watchdog delivered such lines to owners as their real answers. Such an event carries isApiErrorMessage and the model
 # "<synthetic>"; the text prefixes cover a format without the flags. A round
-# whose LAST assistant text is such a line has no answer: the placeholder is rewritten into OUTAGE_TEXT, nothing is sent,
+# whose LAST assistant text is such a line has no answer: the placeholder is rewritten into OUTAGE_TEXTS, nothing is sent,
 # and the ledger gets no row, so the question stays open and the agent answers it after the outage.
 # #2269: only a limit or error line is an outage. Another line the CLI writes itself, unflagged
 # under the model "<synthetic>" ("No response requested.", a frequent line), means the round
-# simply has no answer, and it takes the no-answer path (ERROR_TEXT here), never the outage line.
+# simply has no answer, and it takes the no-answer path (ERROR_TEXTS here), never the outage line.
 SYNTHETIC_MODEL = "<synthetic>"
 SYNTHETIC_PREFIXES = (
     "you've hit your session limit", "you've hit your usage limit", "you've hit your weekly limit",
     "usage limit reached", "claude ai usage limit reached", "api error", "credit balance is too low",
     "invalid api key", "please run /login",
 )
-OUTAGE_TEXT = "⏳ A válasz egy átmeneti kiesés miatt késik."
+OUTAGE_TEXTS = {
+    "hu": "⏳ A válasz egy átmeneti kiesés miatt késik.",
+    "en": "⏳ The answer is delayed by a temporary outage.",
+    "de": "⏳ Die Antwort verzögert sich wegen einer vorübergehenden Störung.",
+}
 # #2269: every real send of this watchdog goes into the conversation ledger (direction out), marked in the TEXT the way
 # the other machine rows are ("[token-main-rotation, ...] ..."). NOT in the source column: ledger_lib.source_for() returns
 # the newest non-NULL source of the chat in any direction, and the reply guard derives the reply tool's name from it.
@@ -477,13 +494,13 @@ def deliver(tok, chat_id, message_id, answer, progress_dir, topic=None, answer_s
     this chat (and topic) through an earlier entry, so only the placeholder is
     dropped (FALLBACKEGYSZER1019).
 
-    #2269: a synthetic last text (CLI limit or error line) is never sent: the placeholder becomes OUTAGE_TEXT and stays,
+    #2269: a synthetic last text (CLI limit or error line) is never sent: the placeholder becomes OUTAGE_TEXTS and stays,
     no ledger row (the question stays open). A real send is appended to `sent`; handle_dir ledgers it after the marker
     is removed, so the bookkeeping can never stand between a send and the cleanup that keeps it from repeating."""
     if answer and synthetic:
         try:
             api(tok, "editMessageText",
-                {"chat_id": chat_id, "message_id": message_id, "text": OUTAGE_TEXT})
+                {"chat_id": chat_id, "message_id": message_id, "text": OUTAGE_TEXTS[install_lang(FLEET_ROOT)]})
         except Exception as e:
             log(progress_dir, f"outage edit failed (mid={message_id}): {e}")
         return "synthetic-outage"
@@ -504,7 +521,7 @@ def deliver(tok, chat_id, message_id, answer, progress_dir, topic=None, answer_s
     # No recoverable answer -> generic error, keep the (edited) placeholder.
     try:
         api(tok, "editMessageText",
-            {"chat_id": chat_id, "message_id": message_id, "text": ERROR_TEXT})
+            {"chat_id": chat_id, "message_id": message_id, "text": ERROR_TEXTS[install_lang(FLEET_ROOT)]})
     except Exception as e:
         log(progress_dir, f"error edit failed (mid={message_id}): {e}")
     return "generic-error"

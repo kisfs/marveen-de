@@ -69,7 +69,14 @@ Standalone: scans every agent's per-agent Slack state dir. No marveen src
 dependency; only Python stdlib + the `tmux` binary. API base overridable via
 SLACK_API_BASE (tests point it at a local stub).
 """
-import datetime, os, glob, json, time, subprocess, urllib.error, urllib.request
+import datetime, os, glob, json, sys, time, subprocess, urllib.error, urllib.request
+
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from hook_lang import install_lang  # LANGDEHOOKS1221
+except Exception:  # a legacy copy without its sibling: the old behavior
+    def install_lang(start=None):
+        return "hu"
 
 # State dirs to scan: per-agent dirs under the fleet, plus the default dir.
 #
@@ -130,6 +137,8 @@ TEXTS = {
                      "Lehet, hogy újra kell indítani az ügynököt, vagy próbáld újra kicsit később.")},
     "en": {"error": ("⚠️ Something got stuck and this message never got an answer. "
                      "The agent may need a restart, or try again a bit later.")},
+    "de": {"error": ("⚠️ Etwas ist hängen geblieben, und auf diese Nachricht kam keine Antwort. "
+                     "Vielleicht muss der Agent neu gestartet werden, oder versuche es etwas später noch einmal.")},
 }
 
 
@@ -138,6 +147,8 @@ def lang(sd):
     (written by install.sh at the install root; found by walking up from the
     state dir, which is <root>/.claude/channels/slack or
     <root>/agents/<name>/.claude/channels/slack), else hu (the repo default)."""
+    if install_lang(sd) == "de":  # LANGDEHOOKS1221: AGENT_TEXT_LANG=de, .lang says en there
+        return "de"
     v = (os.environ.get("MARVEEN_LANG") or "").strip().lower()
     if v in TEXTS:
         return v

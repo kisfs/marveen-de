@@ -18,7 +18,18 @@ hook correct even if installed globally across agents with different bots.
 """
 import sys, os, json, re, urllib.request
 
-PLACEHOLDER = "✍️ Dolgozom rajta…"   # ✍️ Dolgozom rajta…
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from hook_lang import install_lang  # LANGDEHOOKS1221
+except Exception:  # a legacy copy without its sibling: the old behavior
+    def install_lang(start=None):
+        return "hu"
+
+PLACEHOLDERS = {
+    "hu": "✍️ Dolgozom rajta…",
+    "en": "✍️ Working on it…",
+    "de": "✍️ Ich arbeite daran…",
+}
 REACTION = "✍️"                            # ✍️
 
 
@@ -134,7 +145,7 @@ def main():
         # placeholder already signals receipt, so a reaction would be redundant
         # (per user preference 2026-06-07).
         try:
-            resp = api(tok, "sendMessage", {"chat_id": chat_id, "text": PLACEHOLDER, "disable_notification": True, **thread})
+            resp = api(tok, "sendMessage", {"chat_id": chat_id, "text": PLACEHOLDERS[install_lang(sd)], "disable_notification": True, **thread})
             pmid = resp.get("result", {}).get("message_id")
             if pmid:
                 entry = {"chat_id": chat_id, "message_id": pmid, "src_mid": src_mid, **thread}

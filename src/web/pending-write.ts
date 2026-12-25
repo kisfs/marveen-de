@@ -21,7 +21,27 @@ import { STORE_DIR } from '../config.js'
 import { logger } from '../logger.js'
 import { atomicWriteFileSync } from './atomic-write.js'
 import { dispatchCommand, parseCommand, type CommandChannel } from './commands.js'
+import { commandLang, type Tri } from './command-lang.js'
 import { notifyChannel } from '../notify.js'
+
+// LANGDECMD1221: the owner notices of a queued command; hu is the original, en the source of de.
+export const PENDING_TEXT = {
+  expired: {
+    hu: (cmd: string, min: number) => `Nem futott le: ${cmd} -- a session ${min} percig foglalt maradt. Küldd el újra, ha még kell.`,
+    en: (cmd: string, min: number) => `Not run: ${cmd}. The session stayed busy for ${min} minutes. Send it again if you still need it.`,
+    de: (cmd: string, min: number) => `Nicht ausgeführt: ${cmd}. Die Sitzung war ${min} Minuten lang beschäftigt. Schick den Befehl noch einmal, wenn du ihn noch brauchst.`,
+  },
+  ran: {
+    hu: (cmd: string, sec: number, out: string) => `${cmd} (a foglalt session után, ${sec} mp várakozás): ${out}`,
+    en: (cmd: string, sec: number, out: string) => `${cmd} (waited ${sec} s for the busy session): ${out}`,
+    de: (cmd: string, sec: number, out: string) => `${cmd} (ausgeführt nach ${sec} s Wartezeit, die Sitzung war beschäftigt): ${out}`,
+  },
+  replaced: {
+    hu: (cmd: string, by: string) => `Nem futott le: ${cmd}. Egy későbbi parancs (${by}) felülírta.`,
+    en: (cmd: string, by: string) => `Not run: ${cmd}. A later command (${by}) replaced it.`,
+    de: (cmd: string, by: string) => `Nicht ausgeführt: ${cmd}. Ein späterer Befehl (${by}) hat ihn ersetzt.`,
+  },
+} satisfies Record<string, Tri<unknown>>
 
 export const PENDING_WRITE_FILE = join(STORE_DIR, 'main-command-pending.json')
 export const PENDING_WRITE_TTL_MS = 10 * 60_000
@@ -110,7 +130,7 @@ export async function answerQueued(text: string, to: PendingOrigin): Promise<voi
 /** A queued Gromzo command that a later write replaced: its owed answer says so (a Telegram one is dropped as before). */
 export function tellDropped(stale: PendingWrite, by: string): void {
   if (stale.channel !== 'gromzo') return
-  void answerQueued(`Nem futott le: ${stale.text}. Egy későbbi parancs (${by}) felülírta.`, stale)
+  void answerQueued(PENDING_TEXT.replaced[commandLang()](stale.text, by), stale)
     .catch(err => logger.warn({ err }, 'pending-write: the replaced command was not told'))
 }
 
@@ -141,7 +161,7 @@ export async function runPendingWrite(nowMs: number, deps: PendingDeps = livePen
   if (nowMs > pending.deadline) {
     clearPendingWrite(deps.file)
     logger.warn({ command: loggedCommand(pending.text), waitedMs }, 'pending-write: deadline passed, dropped')
-    await deps.notify(`Nem futott le: ${pending.text} -- a session ${Math.round(PENDING_WRITE_TTL_MS / 60_000)} percig foglalt maradt. Küldd el újra, ha még kell.`, pending)
+    await deps.notify(PENDING_TEXT.expired[commandLang()](pending.text, Math.round(PENDING_WRITE_TTL_MS / 60_000)), pending)
     return 'expired'
   }
   // Cleared BEFORE the run: the command re-queues itself when it is refused
@@ -166,6 +186,6 @@ export async function runPendingWrite(nowMs: number, deps: PendingDeps = livePen
   }
   logger.info({ command: loggedCommand(pending.text), waitedMs, replies: replies.length },
     'pending-write: ran after the session went quiet')
-  await deps.notify(`${pending.text} (a foglalt session után, ${Math.round(waitedMs / 1000)} mp várakozás): ${replies.join('\n')}`, pending)
+  await deps.notify(PENDING_TEXT.ran[commandLang()](pending.text, Math.round(waitedMs / 1000), replies.join('\n')), pending)
   return 'ran'
 }

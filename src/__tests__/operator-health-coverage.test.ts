@@ -324,29 +324,31 @@ describe('the codes and the page agree, both ways', () => {
 // Each call's argument, as written in system-status.ts, with where its row stands for the operator. A new call
 // fails this test until it is placed here: either it has a code, or its row is not one the operator sees.
 type Place = { code: string } | { notOperator: string }
+// LANGDECMD1221: the reasons come from the language table (S.<key>[lang]); the Hungarian text of each is in the
+// comment, the place is the same as before.
 const NOT_MEASURABLE_SITES: Array<[string, Place]> = [
-  ["'nincs ilyen ablak a leolvasásban'", { code: 'quota_window_missing' }],
-  ["'az ablak lejárt, azóta nincs új leolvasás'", { code: 'quota_window_expired' }],
-  ['why', { code: 'quota_missing' }],
-  ['`elavult leolvasás, ${formatDuration(age)}`', { code: 'quota_stale' }],
-  ["'a keret-leolvasás nem hordozza a csomag nevét'", { code: 'plan_unknown' }],
-  ["'a tmux session nem található'", { code: 'session_missing' }],
-  ["'nincs assistant-sor a transzkriptben'", { code: 'model' }],
-  ["'nincs env-token; a CLI saját bejelentkezése'", { code: 'auth' }],
-  ["'nincs usage a transzkriptben'", { code: 'context' }],
-  ["'nincs transzkript'", { code: 'cache_no_transcript' }],
-  ["'nincs usage az utolsó 24 órában'", { code: 'cache_no_usage' }],
-  ["'az állapotfájlban nincs cache-útvonal'", { code: 'patch_no_root' }],
-  ['store.error', { code: 'storage' }],
-  ["'stat hiba'", { code: 'storage' }],
-  ["'nincs bot-token a Discord csatorna .env-jében'", { notOperator: 'Párosítás' }],
-  ["'a token nem a szokott alakú'", { notOperator: 'Párosítás' }],
-  ["'nincs DISCORD_OWNER_USER_ID'", { notOperator: 'Párosítás' }],
-  ["'nincs bot-token a csatorna .env-jében'", { notOperator: 'Párosítás' }],
-  ["'a bot neve még nincs lekérdezve'", { notOperator: 'Párosítás' }],
-  ["'nincs ALLOWED_CHAT_ID'", { notOperator: 'Párosítás' }],
-  ["'nincs párosított gazda'", { notOperator: 'Chat-parancsok' }],
-  ["'ebben a folyamatban nem fut a várakozó kör'", { notOperator: 'Chat-parancsok' }],
+  ['S.windowMissing[lang], lang', { code: 'quota_window_missing' }], // nincs ilyen ablak a leolvasásban
+  ['S.windowExpired[lang], lang', { code: 'quota_window_expired' }], // az ablak lejárt, azóta nincs új leolvasás
+  ['why, lang', { code: 'quota_missing' }],
+  ['S.quotaStale[lang](formatDuration(age, lang)), lang', { code: 'quota_stale' }], // elavult leolvasás, ...
+  ['S.planUnknown[lang], lang', { code: 'plan_unknown' }], // a keret-leolvasás nem hordozza a csomag nevét
+  ['S.noTmux[lang], lang', { code: 'session_missing' }], // a tmux session nem található
+  ['S.noAssistant[lang], lang', { code: 'model' }], // nincs assistant-sor a transzkriptben
+  ['S.cliLogin[lang], lang', { code: 'auth' }], // nincs env-token; a CLI saját bejelentkezése
+  ['S.noUsage[lang], lang', { code: 'context' }], // nincs usage a transzkriptben
+  ['S.noTranscript[lang], lang', { code: 'cache_no_transcript' }], // nincs transzkript
+  ['S.noUsage24h[lang], lang', { code: 'cache_no_usage' }], // nincs usage az utolsó 24 órában
+  ['S.patchNoRoot[lang], lang', { code: 'patch_no_root' }], // az állapotfájlban nincs cache-útvonal
+  ['store.error, lang', { code: 'storage' }],
+  ['S.statError[lang], lang', { code: 'storage' }], // stat hiba
+  ['S.dcNoToken[lang], lang', { notOperator: 'Párosítás' }], // nincs bot-token a Discord csatorna .env-jében
+  ['S.dcTokenShape[lang], lang', { notOperator: 'Párosítás' }], // a token nem a szokott alakú
+  ['S.noDcOwner[lang], lang', { notOperator: 'Párosítás' }], // nincs DISCORD_OWNER_USER_ID
+  ['S.tgNoToken[lang], lang', { notOperator: 'Párosítás' }], // nincs bot-token a csatorna .env-jében
+  ['S.botNameUnknown[lang], lang', { notOperator: 'Párosítás' }], // a bot neve még nincs lekérdezve
+  ['S.noAllowedChat[lang], lang', { notOperator: 'Párosítás' }], // nincs ALLOWED_CHAT_ID
+  ['S.noPairedOwner[lang], lang', { notOperator: 'Chat-parancsok' }], // nincs párosított gazda
+  ['S.gromzoNoLoop[lang], lang', { notOperator: 'Chat-parancsok' }], // ebben a folyamatban nem fut a várakozó kör
 ]
 
 function notMeasurableCalls(): string[] {
@@ -359,7 +361,8 @@ function notMeasurableCalls(): string[] {
     while (depth) { const c = src[j++]; if (c === '(') depth++; else if (c === ')') depth-- }
     out.push(src.slice(start, j - 1))
   }
-  return out.filter(a => a !== 'reason: string')
+  // The definition itself (LANGDECMD1221: it takes the language too) is not a call site.
+  return out.filter(a => !a.startsWith('reason: string'))
 }
 
 describe('Samu 92473: coverage, listed', () => {

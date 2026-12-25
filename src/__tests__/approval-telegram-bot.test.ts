@@ -546,9 +546,9 @@ function scheduleRequest(opts: { spec?: ScheduleChangeSpec; description?: string
   if (!opts.noSpec) getDb().prepare('INSERT INTO schedule_change_specs (approval_id, task_name, spec_json, content_hash, base_hash, requested_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, spec.task, json, hash, spec.base_hash, 'samu', Math.floor(Date.now() / 1000))
   return approval
 }
-async function postedSchedule(f = fake()) {
+async function postedSchedule(f = fake(), lang: 'hu' | 'en' | 'de' = 'hu') {
   const a = scheduleRequest()
-  expect(await postApprovalToTelegramBot(a, 'hu', f.deps)).toBe('posted')
+  expect(await postApprovalToTelegramBot(a, lang, f.deps)).toBe('posted')
   const send = f.calls.filter((c) => c.method === 'sendMessage').at(-1)!
   const kb = (send.params.reply_markup as { inline_keyboard: { text: string; callback_data: string }[][] }).inline_keyboard[0]
   const post = getApprovalTelegramPost(a.id)!
@@ -589,6 +589,21 @@ describe('SCHEDBOT1220: a schedule_change request on the approval bot', () => {
     expect(getApproval(a.id)!.status).toBe('rejected')
     expect(consumed).toEqual([])
     expect(lastReply(f)).toBe('Elutasítva. Az ütemezés nem változik.')
+  })
+  it('a de post: German frame, buttons and results (applied, refused, rejected)', async () => {
+    const f = fake()
+    const p = await postedSchedule(f, 'de')
+    expect(p.text).toContain(`Freigabe nötig: Änderung einer geplanten Aufgabe (${p.a.id})`)
+    expect(p.text).toContain('Entscheide mit den Schaltflächen unten.')
+    expect(await handleTelegramUpdate(click({ messageId: p.post.message_id, text: p.text, data: `a:${p.nonce}` }), ctx(p.f))).toBe('approved')
+    expect(lastReply(p.f)).toContain('Freigegeben. Die Änderung wird so in den Zeitplan übernommen')
+    scheduleOutcome = 'refused:task_changed_since_proposal'
+    const q = await postedSchedule(f, 'de')
+    expect(await handleTelegramUpdate(click({ messageId: q.post.message_id, text: q.text, data: `a:${q.nonce}` }), ctx(q.f))).toBe('approved')
+    expect(lastReply(q.f)).toContain('NICHT übernommen (refused:task_changed_since_proposal)')
+    const r = await postedSchedule(f, 'de')
+    expect(await handleTelegramUpdate(click({ messageId: r.post.message_id, text: r.text, data: `r:${r.rnonce}` }), ctx(r.f))).toBe('rejected')
+    expect(lastReply(r.f)).toBe('Abgelehnt. Der Zeitplan ändert sich nicht.')
   })
   it('the request changed after the post (its hash): the click decides nothing', async () => {
     const { a, f, nonce, post, text } = await postedSchedule()

@@ -25,10 +25,18 @@ globally across agents with different bots.
 """
 import sys, os, json, re, urllib.request
 
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from hook_lang import install_lang  # LANGDEHOOKS1221
+except Exception:  # a legacy copy without its sibling: the old behavior
+    def install_lang(start=None):
+        return "hu"
+
 # Same wording as the Telegram placeholder, per install language.
 TEXTS = {
     "hu": {"placeholder": "✍️ Dolgozom rajta…"},
     "en": {"placeholder": "✍️ Working on it…"},
+    "de": {"placeholder": "✍️ Ich arbeite daran…"},
 }
 
 
@@ -37,6 +45,8 @@ def lang(sd):
     (written by install.sh at the install root; found by walking up from the
     state dir, which is <root>/.claude/channels/slack or
     <root>/agents/<name>/.claude/channels/slack), else hu (the repo default)."""
+    if install_lang(sd) == "de":  # LANGDEHOOKS1221: AGENT_TEXT_LANG=de, .lang says en there
+        return "de"
     v = (os.environ.get("MARVEEN_LANG") or "").strip().lower()
     if v in TEXTS:
         return v

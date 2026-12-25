@@ -26,6 +26,68 @@ import { listScheduledTasks } from './scheduled-tasks-io.js'
 import { computeNextRun } from './cron.js'
 import { formatDayClock, formatDuration, formatSpan } from './system-status.js'
 import { openQuestionIgnoringCommands } from './open-question.js'
+import { commandLang, type CommandLang, type Tri } from './command-lang.js'
+
+// LANGDECMD1221: the owner-facing texts of /queue and /runs.
+export const QUEUE_TEXT = {
+  error: { hu: (e: string) => `hiba (${e})`, en: (e: string) => `error (${e})`, de: (e: string) => `Fehler (${e})` },
+  none: { hu: 'nincs', en: 'none', de: 'nichts' },
+  more: { hu: (n: number) => `+${n} további`, en: (n: number) => `+${n} more`, de: (n: number) => `+${n} weitere` },
+  mainNoTranscript: {
+    hu: 'fő session: nem mérhető (nincs transzkript)',
+    en: 'main session: not measurable (no transcript)',
+    de: 'Hauptsitzung: nicht messbar (kein Transkript)',
+  },
+  mainIdle: { hu: 'fő session: tétlen, nincs futó kör', en: 'main session: idle, no round running', de: 'Hauptsitzung: im Leerlauf, keine Runde läuft' },
+  mainRunning: {
+    hu: (since: string, calls: number, open: number, sent: boolean, prompt: string) =>
+      `fő session: fut${since ? `, ${since}` : ''} · ${calls} hívás · ${open} nyitott · üzenet ${sent ? 'ment ki' : 'még nem ment ki'} · „${prompt}”`,
+    en: (since: string, calls: number, open: number, sent: boolean, prompt: string) =>
+      `main session: running${since ? `, started ${since}` : ''} · ${calls} call${calls === 1 ? '' : 's'} · ${open} open · ${sent ? 'a message went out' : 'no message sent yet'} · “${prompt}”`,
+    de: (since: string, calls: number, open: number, sent: boolean, prompt: string) =>
+      `Hauptsitzung: läuft${since ? `, gestartet ${since}` : ''} · ${calls} ${calls === 1 ? 'Aufruf' : 'Aufrufe'} · ${open} offen · ${sent ? 'Nachricht ist raus' : 'noch keine Nachricht raus'} · „${prompt}“`,
+  },
+  taskLine: {
+    hu: (name: string, agent: string, at: string, ago: string) => `${name} (${agent}) · indítva ${at}, ${ago} · nincs lezárva`,
+    en: (name: string, agent: string, at: string, ago: string) => `${name} (${agent}) · started ${at}, ${ago} · not closed`,
+    de: (name: string, agent: string, at: string, ago: string) => `${name} (${agent}) · gestartet ${at}, ${ago} · nicht abgeschlossen`,
+  },
+  noOpenTask: { hu: 'ütemezett kör: nincs nyitott', en: 'scheduled rounds: none open', de: 'geplante Läufe: keiner offen' },
+  details: { hu: 'Részletek: /runs <n>', en: 'Details: /runs <n>', de: 'Details: /runs <n>' },
+  prompt: { hu: (p: string) => `Prompt: ${p}`, en: (p: string) => `Prompt: ${p}`, de: (p: string) => `Prompt: ${p}` },
+  openCalls: { hu: 'Futó hívások:', en: 'Running calls:', de: 'Laufende Aufrufe:' },
+  noRound: { hu: (n: number) => `Nincs ${n}. kör. Lásd /runs.`, en: (n: number) => `There is no run ${n}. See /runs.`, de: (n: number) => `Einen Lauf ${n} gibt es nicht. Siehe /runs.` },
+  started: { hu: (at: string, ago: string) => `indítva ${at}, ${ago}`, en: (at: string, ago: string) => `started ${at}, ${ago}`, de: (at: string, ago: string) => `gestartet ${at}, ${ago}` },
+  outputOpen: { hu: 'kimenet: még nincs lezárva (task_runs)', en: 'outcome: not closed yet (task_runs)', de: 'Ergebnis: noch nicht abgeschlossen (task_runs)' },
+  mainCalls: { hu: 'a fő session futó hívásai: /runs 1', en: 'the main session\'s running calls: /runs 1', de: 'laufende Aufrufe der Hauptsitzung: /runs 1' },
+  agentNotRead: { hu: 'az ágens transzkriptje itt nem olvasott', en: 'this agent\'s transcript is not read here', de: 'das Transkript dieses Agenten wird hier nicht gelesen' },
+  qQuestion: { hu: 'VÁLASZRA VÁRÓ KÉRDÉS', en: 'QUESTION AWAITING AN ANSWER', de: 'OFFENE FRAGE' },
+  openQuestion: { hu: (id: number | string) => `nyitott bejövő kérdés (üzenet ${id})`, en: (id: number | string) => `open incoming question (message ${id})`, de: (id: number | string) => `offene eingehende Frage (Nachricht ${id})` },
+  qApproval: { hu: 'JÓVÁHAGYÁS', en: 'APPROVALS', de: 'FREIGABEN' },
+  noWindow: { hu: 'ablak nélkül', en: 'no time limit', de: 'ohne Frist' },
+  expired: { hu: 'LEJÁRT', en: 'EXPIRED', de: 'ABGELAUFEN' },
+  left: { hu: (s: string) => `még ${s}`, en: (s: string) => `${s} left`, de: (s: string) => `noch ${s}` },
+  qInbox: { hu: 'INBOX (fő ágens)', en: 'INBOX (main agent)', de: 'POSTEINGANG (Hauptagent)' },
+  inbox: {
+    hu: (n: number, at: string) => `${n} feldolgozatlan üzenet, legrégebbi ${at}`,
+    en: (n: number, at: string) => `${n} unprocessed message${n === 1 ? '' : 's'}, oldest ${at}`,
+    de: (n: number, at: string) => `${n} unbearbeitete ${n === 1 ? 'Nachricht' : 'Nachrichten'}, die älteste vom ${at}`,
+  },
+  qInterAgent: { hu: 'INTER-AGENT (válaszra vár)', en: 'INTER-AGENT (awaiting a reply)', de: 'ZWISCHEN AGENTEN (wartet auf Antwort)' },
+  interAgent: {
+    hu: (n: number, stale: boolean) => `${n} kiküldött üzenet válaszra vár${stale ? ' (és van elavult is)' : ''}`,
+    en: (n: number, stale: boolean) => `${n} sent message${n === 1 ? '' : 's'} awaiting a reply${stale ? ' (some are stale)' : ''}`,
+    de: (n: number, stale: boolean) => `${n} ${n === 1 ? 'gesendete Nachricht wartet' : 'gesendete Nachrichten warten'} auf Antwort${stale ? ' (darunter auch veraltete)' : ''}`,
+  },
+  qRunning: { hu: 'FOLYAMATBAN', en: 'IN PROGRESS', de: 'LÄUFT GERADE' },
+  qRetry: { hu: 'ÚJRAPRÓBÁLÁS', en: 'RETRIES', de: 'WIEDERHOLUNGEN' },
+  retry: {
+    hu: (n: number, at: string) => `${n}. próba · utolsó ${at}`,
+    en: (n: number, at: string) => `attempt ${n} · last ${at}`,
+    de: (n: number, at: string) => `${n}. Versuch · zuletzt ${at}`,
+  },
+  qScheduled: { hu: 'ÜTEMEZETT (következő 5)', en: 'SCHEDULED (next 5)', de: 'GEPLANT (nächste 5)' },
+} satisfies Record<string, Tri<unknown>>
 
 export const MAX_LISTED_CALLS = 5
 
@@ -35,13 +97,13 @@ export interface QueueBlock {
   error?: string
 }
 
-export function formatBlocks(blocks: QueueBlock[]): string {
+export function formatBlocks(blocks: QueueBlock[], lang: CommandLang = commandLang()): string {
   const out: string[] = []
   for (const b of blocks) {
     if (out.length) out.push('')
     out.push(b.title)
-    if (b.error) out.push(`hiba (${b.error})`)
-    else if (b.lines.length === 0) out.push('nincs')
+    if (b.error) out.push(QUEUE_TEXT.error[lang](b.error))
+    else if (b.lines.length === 0) out.push(QUEUE_TEXT.none[lang])
     else out.push(...b.lines)
   }
   return out.join('\n')
@@ -183,14 +245,14 @@ export function summarizeRound(lines: string[], subagentLines: Record<string, st
   }
 }
 
-export function formatOpenCalls(calls: OpenCall[], now: number, indent = ''): string[] {
+export function formatOpenCalls(calls: OpenCall[], now: number, indent = '', lang: CommandLang = commandLang()): string[] {
   const out: string[] = []
   for (const c of calls.slice(0, MAX_LISTED_CALLS)) {
-    const age = c.at !== null ? ` (${formatDuration(Math.floor((now - c.at) / 1000))})` : ''
+    const age = c.at !== null ? ` (${formatDuration(Math.floor((now - c.at) / 1000), lang)})` : ''
     out.push(`${indent}- ${c.preview}${age}`)
-    if (c.children.length) out.push(...formatOpenCalls(c.children, now, `${indent}  `))
+    if (c.children.length) out.push(...formatOpenCalls(c.children, now, `${indent}  `, lang))
   }
-  if (calls.length > MAX_LISTED_CALLS) out.push(`${indent}+${calls.length - MAX_LISTED_CALLS} további`)
+  if (calls.length > MAX_LISTED_CALLS) out.push(`${indent}${QUEUE_TEXT.more[lang](calls.length - MAX_LISTED_CALLS)}`)
   return out
 }
 
@@ -246,85 +308,90 @@ export function collectRuns(now = Date.now()): RunsView {
   return { main: readMainRound(), tasks: listInFlightTaskRuns(now) }
 }
 
-function mainRoundLine(r: RoundSummary | null, now: number): string {
-  if (!r) return 'fő session: nem mérhető (nincs transzkript)'
-  if (r.idle) return 'fő session: tétlen, nincs futó kör'
-  const since = r.promptAt !== null ? `, ${formatDuration(Math.floor((now - r.promptAt) / 1000))}` : ''
-  return `fő session: fut${since} · ${r.toolCalls} hívás · ${r.open.length} nyitott · üzenet ${r.messageSent ? 'ment ki' : 'még nem ment ki'} · „${clip(r.prompt ?? '', 50)}”`
+function mainRoundLine(r: RoundSummary | null, now: number, lang: CommandLang): string {
+  const T = QUEUE_TEXT
+  if (!r) return T.mainNoTranscript[lang]
+  if (r.idle) return T.mainIdle[lang]
+  const since = r.promptAt !== null ? formatDuration(Math.floor((now - r.promptAt) / 1000), lang) : ''
+  return T.mainRunning[lang](since, r.toolCalls, r.open.length, r.messageSent, clip(r.prompt ?? '', 50))
 }
 
-export function formatRunsList(v: RunsView, now = Date.now()): string {
-  const lines = [`1. ${mainRoundLine(v.main, now)}`]
+export function formatRunsList(v: RunsView, now = Date.now(), lang: CommandLang = commandLang()): string {
+  const T = QUEUE_TEXT
+  const lines = [`1. ${mainRoundLine(v.main, now, lang)}`]
   v.tasks.forEach((t, i) => {
-    lines.push(`${i + 2}. ${t.name} (${t.agent}) · indítva ${formatDayClock(t.ts)}, ${formatDuration(Math.floor((now - t.ts) / 1000))} · nincs lezárva`)
+    lines.push(`${i + 2}. ${T.taskLine[lang](t.name, t.agent, formatDayClock(t.ts, undefined, lang), formatDuration(Math.floor((now - t.ts) / 1000), lang))}`)
   })
-  if (v.tasks.length === 0) lines.push('ütemezett kör: nincs nyitott')
-  lines.push('', 'Részletek: /runs <n>')
+  if (v.tasks.length === 0) lines.push(T.noOpenTask[lang])
+  lines.push('', T.details[lang])
   return lines.join('\n')
 }
 
-export function formatRunDetail(v: RunsView, n: number, now = Date.now()): string {
+export function formatRunDetail(v: RunsView, n: number, now = Date.now(), lang: CommandLang = commandLang()): string {
+  const T = QUEUE_TEXT
   if (n === 1) {
     const r = v.main
-    const head = mainRoundLine(r, now)
+    const head = mainRoundLine(r, now, lang)
     if (!r || r.idle) return head
-    const out = [head, '', `Prompt: ${clip(r.prompt ?? '', 300)}`, '', 'Futó hívások:']
-    out.push(...(r.open.length ? formatOpenCalls(r.open, now) : ['nincs']))
+    const out = [head, '', T.prompt[lang](clip(r.prompt ?? '', 300)), '', T.openCalls[lang]]
+    out.push(...(r.open.length ? formatOpenCalls(r.open, now, '', lang) : [T.none[lang]]))
     return out.join('\n')
   }
   const t = v.tasks[n - 2]
-  if (!t) return `Nincs ${n}. kör. Lásd /runs.`
+  if (!t) return T.noRound[lang](n)
   return [
     `${t.name} (${t.agent})`,
-    `indítva ${formatDayClock(t.ts)}, ${formatDuration(Math.floor((now - t.ts) / 1000))}`,
-    'kimenet: még nincs lezárva (task_runs)',
-    t.agent === MAIN_AGENT_ID ? 'a fő session futó hívásai: /runs 1' : 'az ágens transzkriptje itt nem olvasott',
+    T.started[lang](formatDayClock(t.ts, undefined, lang), formatDuration(Math.floor((now - t.ts) / 1000), lang)),
+    T.outputOpen[lang],
+    t.agent === MAIN_AGENT_ID ? T.mainCalls[lang] : T.agentNotRead[lang],
   ].join('\n')
 }
 
 // ---- /queue -----------------------------------------------------------------
 
-export function collectQueue(now = Date.now()): QueueBlock[] {
+export function collectQueue(now = Date.now(), lang: CommandLang = commandLang()): QueueBlock[] {
+  const T = QUEUE_TEXT
   const nowSec = Math.floor(now / 1000)
+  const day = (ms: number) => formatDayClock(ms, undefined, lang)
   return [
-    collectBlock('VÁLASZRA VÁRÓ KÉRDÉS', () => {
+    collectBlock(T.qQuestion[lang], () => {
       const id = openQuestionIgnoringCommands(MAIN_AGENT_ID)
-      return id === null ? [] : [`nyitott bejövő kérdés (üzenet ${id})`]
+      return id === null ? [] : [T.openQuestion[lang](id)]
     }),
-    collectBlock('JÓVÁHAGYÁS', () => listApprovals({ status: 'pending', limit: 20 }).map(a => {
-      const win = a.timeout_at === null ? 'ablak nélkül'
-        : a.timeout_at <= nowSec ? 'LEJÁRT' : `még ${formatSpan(a.timeout_at - nowSec)}`
+    collectBlock(T.qApproval[lang], () => listApprovals({ status: 'pending', limit: 20 }).map(a => {
+      const win = a.timeout_at === null ? T.noWindow[lang]
+        : a.timeout_at <= nowSec ? T.expired[lang] : T.left[lang](formatSpan(a.timeout_at - nowSec, lang))
       return `${a.id.slice(0, 8)} · ${a.category} · ${clip(a.action_description, 60)} · ${win}`
     })),
-    collectBlock('INBOX (fő ágens)', () => {
+    collectBlock(T.qInbox[lang], () => {
       const r = getDb().prepare(
         `SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM agent_messages WHERE to_agent = ? AND status = 'pending'`,
       ).get(MAIN_AGENT_ID) as { n: number; oldest: number | null }
-      return r.n > 0 ? [`${r.n} feldolgozatlan üzenet, legrégebbi ${formatDayClock(msOf(r.oldest ?? 0))}`] : []
+      return r.n > 0 ? [T.inbox[lang](r.n, day(msOf(r.oldest ?? 0)))] : []
     }),
-    collectBlock('INTER-AGENT (válaszra vár)', () => {
+    collectBlock(T.qInterAgent[lang], () => {
       const gate = readGateConfig(MAIN_AGENT_ID)
       const s = getDispatchedPendingStats(MAIN_AGENT_ID, now, gate.staleCutoffMs)
       if (s.count === 0 && !s.hasStale) return []
-      return [`${s.count} kiküldött üzenet válaszra vár${s.hasStale ? ' (és van elavult is)' : ''}`]
+      return [T.interAgent[lang](s.count, s.hasStale)]
     }),
-    collectBlock('FOLYAMATBAN', () => {
+    collectBlock(T.qRunning[lang], () => {
       const v = collectRuns(now)
       const lines: string[] = []
-      if (v.main && !v.main.idle) lines.push(mainRoundLine(v.main, now))
-      for (const t of v.tasks) lines.push(`${t.name} (${t.agent}) · ${formatDuration(Math.floor((now - t.ts) / 1000))}`)
+      if (v.main && !v.main.idle) lines.push(mainRoundLine(v.main, now, lang))
+      for (const t of v.tasks) lines.push(`${t.name} (${t.agent}) · ${formatDuration(Math.floor((now - t.ts) / 1000), lang)}`)
       return lines
     }),
-    collectBlock('ÚJRAPRÓBÁLÁS', () => listPendingTaskRetries().map(r =>
-      `${r.task_name} (${r.agent_name}) · ${r.attempt_count}. próba · utolsó ${formatDayClock(msOf(r.last_attempt))}${r.last_reason ? ` · ${clip(r.last_reason, 60)}` : ''}`,
+    collectBlock(T.qRetry[lang], () => listPendingTaskRetries().map(r =>
+      `${r.task_name} (${r.agent_name}) · ${T.retry[lang](r.attempt_count, day(msOf(r.last_attempt)))}${r.last_reason ? ` · ${clip(r.last_reason, 60)}` : ''}`,
     )),
-    collectBlock('ÜTEMEZETT (következő 5)', () => {
+    collectBlock(T.qScheduled[lang], () => {
       const next: Array<{ name: string; at: number }> = []
       for (const t of listScheduledTasks()) {
         if (!t.enabled) continue
         try { next.push({ name: t.name, at: computeNextRun(t.schedule) * 1000 }) } catch { /* invalid cron */ }
       }
-      return next.sort((a, b) => a.at - b.at).slice(0, 5).map(x => `${formatDayClock(x.at)} ${x.name}`)
+      return next.sort((a, b) => a.at - b.at).slice(0, 5).map(x => `${day(x.at)} ${x.name}`)
     }),
   ]
 }

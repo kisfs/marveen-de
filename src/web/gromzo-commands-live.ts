@@ -5,12 +5,12 @@ import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { PROJECT_ROOT } from '../config.js'
 import { logger } from '../logger.js'
-import { answerGromzo, socketTrust, startGromzoCommands, type GromzoCommandDeps } from './gromzo-commands.js'
+import { commandLang } from './command-lang.js'
+import { answerGromzo, GROMZO_TEXT, socketTrust, startGromzoCommands, type GromzoCommandDeps } from './gromzo-commands.js'
 import { mxdDashCall, resolveMxdDashSock } from './mxd-dash.js'
 import { PENDING_WRITE_TTL_MS, queuePendingWrite, runPendingWrite, setGromzoAnswer } from './pending-write.js'
 
 const QUOTA_SCRIPT = join(PROJECT_ROOT, 'scripts', 'hooks', 'usage_text.py')
-const QUOTA_FAILED = 'Nem sikerült lekérdezni a keret-állapotot.'
 
 /** The same text the hook puts in front of /usage on Telegram; the script answers a failed query with a line itself. */
 export function quotaText(script = QUOTA_SCRIPT): Promise<string> {
@@ -18,7 +18,7 @@ export function quotaText(script = QUOTA_SCRIPT): Promise<string> {
     execFile('python3', ['-I', '-S', script], { timeout: 25_000, maxBuffer: 1024 * 1024 }, (err, stdout) => {
       const text = String(stdout ?? '').trim()
       if (err || !text) logger.warn({ code: (err as NodeJS.ErrnoException | null)?.code }, 'gromzo commands: no quota text')
-      resolve(err || !text ? QUOTA_FAILED : text)
+      resolve(err || !text ? GROMZO_TEXT.quotaFailed[commandLang()] : text)
     })
   })
 }

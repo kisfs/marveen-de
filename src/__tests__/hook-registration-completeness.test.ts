@@ -70,6 +70,8 @@ const EXEMPT: Record<string, string> = {
     'shared library: the one "is this prompt an owner slash command" check, imported by marveen-commands.py, inbox-drain.py and channel-inbox-drain.py; not itself a hook',
   'usage_text.py':
     'shared text (GSLASHCMD1222): the quota lines of /usage, imported by marveen-commands.py and run by the dashboard (gromzo-commands-live.ts) for a command from Gromzo; not itself a hook',
+  'hook_lang.py':
+    'shared library: the language of the texts the hooks send (AGENT_TEXT_LANG=de first, LANGDEHOOKS1221), imported by the telegram/slack progress hooks, marveen-commands.py and login-lost-alert.py; not itself a hook',
   'hook_errlog.py':
     'shared library imported by hooks to record a swallowed failure in store/hook-errors.log (SILENTOLLAMA926); not itself a hook',
   'clearstate_lib.py':

@@ -50,6 +50,7 @@ import { OPERATOR_API_PREFIX } from '../operator-gate.js'
 import { createOperatorSession, OPERATOR_COOKIE_NAME, revokeOperatorSession } from '../operator-sessions.js'
 import type { QuotaSnapshot, QuotaWindow } from '../quota.js'
 import { getSystemStatus, type HealthFact, type SystemStatus } from '../system-status.js'
+import { huStatusLabel } from '../status-labels.js'
 import { operatorFact } from '../operator-health-facts.js'
 import { getUpdateStatus, refreshUpdateStatus, type UpdateStatus } from '../update-checker.js'
 import { listSecrets, setSecret } from '../vault.js'
@@ -176,18 +177,22 @@ export function markRowRecovered(key: string): void {
 export function projectSystemStatus(s: SystemStatus): OperatorHealthBlock[] {
   const out: OperatorHealthBlock[] = []
   for (const block of s.blocks) {
-    const allowed = OPERATOR_HEALTH_ROWS[block.title]
+    // LANGDECMD1221: /status serves its titles and labels in the install's command language; the table and the
+    // answer stay keyed on the Hungarian one (huStatusLabel maps a German or English label back).
+    const title = huStatusLabel(block.title)
+    const allowed = OPERATOR_HEALTH_ROWS[title]
     if (!allowed) continue
     const rows: OperatorHealthRow[] = []
     for (const r of block.rows) {
-      if (!Object.hasOwn(allowed.rows, r.label)) continue
-      const key = allowed.rows[r.label]!
+      const label = huStatusLabel(r.label)
+      if (!Object.hasOwn(allowed.rows, label)) continue
+      const key = allowed.rows[label]!
       if (r.error !== undefined) logRowFailure(key, r.error)
       else markRowRecovered(key)
       const fact = r.error !== undefined ? { code: 'collect_failed' } : operatorFact(r.fact)
-      rows.push(fact ? { key, label: r.label, fact } : { key, label: r.label })
+      rows.push(fact ? { key, label, fact } : { key, label })
     }
-    if (rows.length > 0) out.push({ key: allowed.key, title: block.title, rows })
+    if (rows.length > 0) out.push({ key: allowed.key, title, rows })
   }
   return out
 }

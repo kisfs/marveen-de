@@ -21,6 +21,7 @@ import { ALLOWED_CHAT_ID } from './config.js'
 import { channelStateDir } from './channel-provider.js'
 import { normalizeChatId, soleDmOwner } from './owner-chat.js'
 import { logger } from './logger.js'
+import { commandLang, type CommandLang, type Tri } from './web/command-lang.js'
 
 export const TELEGRAM_OWNER_KEY = 'TELEGRAM_OWNER_USER_ID'
 /** A Telegram user id (= the user's DM chat id): a positive number. */
@@ -89,11 +90,30 @@ export function resolveOwnerIdentity(
   return { chatId: null, source: null, ambiguous, reason }
 }
 
+// LANGDECMD1221: the owner-facing texts, in the language of the command replies (de only with AGENT_TEXT_LANG=de).
+export const OWNER_TEXT = {
+  unsetReply: {
+    hu: 'Ez a parancs most nem futtatható; a gazda a dashboardon tudja beállítani.',
+    en: 'This command cannot run right now; the owner can set this up on the dashboard.',
+    de: 'Dieser Befehl lässt sich gerade nicht ausführen. Der Inhaber kann das im Dashboard einrichten.',
+  },
+  unsetNotice: {
+    hu: (key: string) => `A chat-parancsok le vannak tiltva: több párosított DM van, és nincs megadva, melyik a gazdáé. Beállítás: Dashboard -> Beállítások -> ${key} (a saját Telegram-felhasználói azonosítód).`,
+    en: (key: string) => `Chat commands are off: there are several paired DMs, and none is marked as the owner's. Set it in: Dashboard -> Settings -> ${key} (your own Telegram user id).`,
+    de: (key: string) => `Chat-Befehle sind aus: Es gibt mehrere gekoppelte DMs, und keine ist als die des Inhabers markiert. Einstellen unter: Dashboard -> Einstellungen -> ${key} (deine eigene Telegram-Nutzer-ID).`,
+  },
+} satisfies Record<string, Tri<unknown>>
+
 /** The generic answer to a chat command when no owner can be named: it says nothing about who the owner is. */
-export const OWNER_UNSET_REPLY = 'Ez a parancs most nem futtatható; a gazda a dashboardon tudja beállítani.'
+export const OWNER_UNSET_REPLY = OWNER_TEXT.unsetReply.hu
+
+/** OWNER_UNSET_REPLY in the language of the command replies. */
+export function ownerUnsetReply(lang: CommandLang = commandLang()): string {
+  return OWNER_TEXT.unsetReply[lang]
+}
 
 /** The dashboard / doctor line for an install whose chat commands are off because of several DMs; null otherwise. */
-export function ownerUnsetNotice(identity: OwnerIdentity): string | null {
+export function ownerUnsetNotice(identity: OwnerIdentity, lang: CommandLang = commandLang()): string | null {
   if (identity.chatId !== null || !identity.ambiguous) return null
-  return `A chat-parancsok le vannak tiltva: több párosított DM van, és nincs megadva, melyik a gazdáé. Beállítás: Dashboard -> Beállítások -> ${TELEGRAM_OWNER_KEY} (a saját Telegram-felhasználói azonosítód).`
+  return OWNER_TEXT.unsetNotice[lang](TELEGRAM_OWNER_KEY)
 }

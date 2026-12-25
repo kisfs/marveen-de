@@ -93,6 +93,15 @@ DISCORD_ID_RX = re.compile(r"[1-9][0-9]{16,19}")
 
 from command_prompt import COMMAND_RX, command_block, provider  # noqa: E402
 import usage_text  # noqa: E402
+from hook_lang import install_lang  # noqa: E402
+
+# LANGDEHOOKS1221: German on an install of the German edition (AGENT_TEXT_LANG=de), else the text as before.
+DE = install_lang(REPO_ROOT) == "de"
+
+
+def tr(hu, de):
+    return de if DE else hu
+
 
 # Overall deadline, see the docstring. MARVEEN_HOOK_DEADLINE_SEC is the test
 # override (the real value stays 40).
@@ -131,7 +140,9 @@ BUILTIN_NAMES = frozenset({
 })
 # Registry builtins that exist only on Discord (CommandSpec.channels): on Telegram they are not commands.
 DISCORD_ONLY_NAMES = frozenset({"options"})
-DASHBOARD_DOWN_REPLY = "Nem futott: /{name}, mert a dashboard nem érhető el ({why}). A parancs nem ment tovább a modellhez. Napló: progress/commands-hook.log"
+DASHBOARD_DOWN_REPLY = tr(
+    "Nem futott: /{name}, mert a dashboard nem érhető el ({why}). A parancs nem ment tovább a modellhez. Napló: progress/commands-hook.log",
+    "Nicht ausgeführt: /{name}, weil das Dashboard nicht erreichbar ist ({why}). Der Befehl wurde nicht an das Modell weitergegeben. Protokoll: progress/commands-hook.log")
 
 
 def state_dir():
@@ -288,9 +299,9 @@ def dispatch(text, chat_id, main_session, defer_writes=False, forwarded=False, t
         with open(os.path.join(REPO_ROOT, "store", ".dashboard-token"), encoding="utf-8") as f:
             dtok = f.read().strip()
     except Exception:
-        return None, "nincs dashboard-token"
+        return None, tr("nincs dashboard-token", "kein Dashboard-Token")
     if not dtok:
-        return None, "nincs dashboard-token"
+        return None, tr("nincs dashboard-token", "kein Dashboard-Token")
     body = {"text": text, "chatId": chat_id, "mainSession": main_session,
             "deferWrites": defer_writes, "forwarded": forwarded, "messageId": message_id}
     if discord_user is not None:
@@ -389,8 +400,12 @@ DEFERRED_ENV = "MARVEEN_CMD_DEFERRED"
 DEFERRED_WAIT_SECONDS = 30
 SETTLE_SECONDS = 0.5
 DEFERRED_DISPATCH_TIMEOUT = float(os.environ.get("MARVEEN_CMD_DEFERRED_TIMEOUT", "90"))
-DEFERRED_TIMEOUT_REPLY = "/{name}: elküldtem, de a dashboard {secs} mp alatt sem válaszolt, lehet, hogy lefutott. Nézd meg /status-szal, mielőtt újra kiadod."
-DEFERRED_SPAWN_FAILED_REPLY = "Nem futott: /{name} -- a késleltetett végrehajtás nem indult el. Napló: progress/commands-hook.log"
+DEFERRED_TIMEOUT_REPLY = tr(
+    "/{name}: elküldtem, de a dashboard {secs} mp alatt sem válaszolt, lehet, hogy lefutott. Nézd meg /status-szal, mielőtt újra kiadod.",
+    "/{name}: gesendet, aber das Dashboard hat auch nach {secs} s nicht geantwortet. Vielleicht wurde der Befehl trotzdem ausgeführt. Prüfe es mit /status, bevor du ihn noch einmal sendest.")
+DEFERRED_SPAWN_FAILED_REPLY = tr(
+    "Nem futott: /{name} -- a késleltetett végrehajtás nem indult el. Napló: progress/commands-hook.log",
+    "Nicht ausgeführt: /{name}. Die verzögerte Ausführung ist nicht gestartet. Protokoll: progress/commands-hook.log")
 
 
 def wait_for_exit(pid, timeout):
@@ -496,14 +511,22 @@ def attr(attrs, name):
     return m.group(1) if m else None
 
 
-MIDTURN_CONTEXT = (
+MIDTURN_CONTEXT = tr(
     "Tulajdonosi parancsok kör közben: ha egy futó kör közben Telegram <channel> üzenet érkezik a "
     "tulajdonostól, ami egyetlen /szó parancs a lenti listából, arra NE válaszolj, és ne "
     "hajtsd végre: a dashboard külön, a Bot API-n válaszol rá (a kör közben érkező üzenetet a "
     "UserPromptSubmit hook nem látja, ezért a dashboard a transzkriptből olvassa ki). "
     "Folytasd a saját munkádat. A lista: {names}. A listán kívüli /szó a tiéd, a szokott módon. "
     "Egy Discord slash parancsot (slash=\"1\") kör közben a dashboard NEM kap el: arra egy "
-    "sorban válaszolj a reply eszközzel, hogy a kör végén adja ki újra."
+    "sorban válaszolj a reply eszközzel, hogy a kör végén adja ki újra.",
+
+    "Befehle des Inhabers während einer Runde: Wenn während einer laufenden Runde eine Telegram-<channel>-Nachricht "
+    "des Inhabers ankommt, die aus einem einzigen /Wort-Befehl der Liste unten besteht, antworte NICHT darauf und führe "
+    "ihn nicht aus: Das Dashboard beantwortet ihn separat über die Bot API (der UserPromptSubmit-Hook sieht eine Nachricht, "
+    "die während der Runde ankommt, nicht, deshalb liest das Dashboard sie aus dem Transkript). "
+    "Setze deine eigene Arbeit fort. Die Liste: {names}. Ein /Wort außerhalb der Liste gehört dir, wie gewohnt. "
+    "Einen Discord-Slash-Befehl (slash=\"1\") fängt das Dashboard während der Runde NICHT ab: Antworte darauf in einer "
+    "Zeile mit dem Tool reply, dass er am Ende der Runde noch einmal gesendet werden soll."
 )
 
 

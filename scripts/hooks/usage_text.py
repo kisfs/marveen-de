@@ -16,24 +16,41 @@ import sys
 import time
 from datetime import datetime, timezone
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hook_lang import install_lang  # noqa: E402
+
+# LANGDEHOOKS1221: German on an install of the German edition (AGENT_TEXT_LANG=de), else the text as before. The root is
+# found as in marveen-commands.py.
+DE = install_lang(os.environ.get("MARVEEN_INSTALL_DIR") or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))))) == "de"
+
+
+def tr(hu, de):
+    return de if DE else hu
+
+
 WINDOW_LABELS = [
-    ("five_hour", "5 órás"),
-    ("seven_day", "heti"),
-    ("seven_day_opus", "Fable/Opus heti"),
-    ("seven_day_sonnet", "Sonnet heti"),
+    ("five_hour", tr("5 órás", "5 Stunden")),
+    ("seven_day", tr("heti", "Woche")),
+    ("seven_day_opus", tr("Fable/Opus heti", "Fable/Opus Woche")),
+    ("seven_day_sonnet", tr("Sonnet heti", "Sonnet Woche")),
 ]
 
-USAGE_ERROR_REPLY = "Nem sikerült lekérdezni a keret-állapotot (a lekérdező script hibára futott). Nézd meg a naplót: progress/commands-hook.log"
-USAGE_MISSING_REPLY = "Nem sikerült lekérdezni a keret-állapotot: a lekérdező script nincs meg ezen a telepítésen (scripts/usage-collect.py)."
+USAGE_ERROR_REPLY = tr(
+    "Nem sikerült lekérdezni a keret-állapotot (a lekérdező script hibára futott). Nézd meg a naplót: progress/commands-hook.log",
+    "Der Kontingentstand ließ sich nicht abfragen (das Abfrageskript ist fehlgeschlagen). Sieh im Protokoll nach: progress/commands-hook.log")
+USAGE_MISSING_REPLY = tr(
+    "Nem sikerült lekérdezni a keret-állapotot: a lekérdező script nincs meg ezen a telepítésen (scripts/usage-collect.py).",
+    "Der Kontingentstand ließ sich nicht abfragen: Das Abfrageskript fehlt in dieser Installation (scripts/usage-collect.py).")
 
 
 def fmt_reset(ts):
     if not ts:
-        return "ismeretlen"
+        return tr("ismeretlen", "unbekannt")
     try:
         return time.strftime("%Y-%m-%d %H:%M", time.localtime(float(ts)))
     except Exception:
-        return "ismeretlen"
+        return tr("ismeretlen", "unbekannt")
 
 
 def format_usage(snapshot, now=None):
@@ -51,31 +68,32 @@ def format_claude_usage(snapshot):
     # ablak-adatot mutatja, VAGY a konkret okot -- ures valasz sosem.
     c = snapshot.get("claude") or {}
     if not c.get("ok"):
-        reason = c.get("error") or c.get("auth_error") or c.get("source") or "ismeretlen hiba"
-        return f"Kvóta: nem mérhető ({reason})."
+        reason = c.get("error") or c.get("auth_error") or c.get("source") or tr("ismeretlen hiba", "unbekannter Fehler")
+        return tr(f"Kvóta: nem mérhető ({reason}).", f"Kontingent: nicht messbar ({reason}).")
     w = c.get("windows") or {}
-    lines = ["Claude keret-állapot:"]
+    lines = [tr("Claude keret-állapot:", "Claude-Kontingent:")]
     for key, label in WINDOW_LABELS:
         win = w.get(key)
         if not win or win.get("used_percent") is None:
             continue
         used = win["used_percent"]
         lines.append(
-            f"- {label}: {100 - used:.0f}% van hátra ({used:.0f}% elhasználva), "
-            f"megújul: {fmt_reset(win.get('resets_at'))}"
+            tr(f"- {label}: {100 - used:.0f}% van hátra ({used:.0f}% elhasználva), "
+            f"megújul: {fmt_reset(win.get('resets_at'))}", f"- {label}: noch {100 - used:.0f} % übrig ({used:.0f} % verbraucht), "
+            f"wird zurückgesetzt: {fmt_reset(win.get('resets_at'))}")
         )
     if len(lines) == 1:
-        reason = c.get("auth_error") or "nincs autoritatív adat, csak becslés lenne, de az sem elérhető"
-        return f"Kvóta: nem mérhető ({reason})."
+        reason = c.get("auth_error") or tr("nincs autoritatív adat, csak becslés lenne, de az sem elérhető", "keine verlässlichen Daten, und auch keine Schätzung verfügbar")
+        return tr(f"Kvóta: nem mérhető ({reason}).", f"Kontingent: nicht messbar ({reason}).")
     unseen = [label for key, label in WINDOW_LABELS if key in (c.get("windows_not_seen") or [])]
     if unseen:
-        lines.append(f"- Ebből a forrásból nem látszik: {', '.join(unseen)}")
+        lines.append(tr(f"- Ebből a forrásból nem látszik: {', '.join(unseen)}", f"- In dieser Quelle nicht enthalten: {', '.join(unseen)}"))
     return "\n".join(lines)
 
 
 CODEX_WINDOW_LABELS = [
-    ("five_hour", "5 órás"),
-    ("weekly", "heti"),
+    ("five_hour", tr("5 órás", "5 Stunden")),
+    ("weekly", tr("heti", "Woche")),
 ]
 
 CODEX_PLAN_NAMES = {"plus": "ChatGPT Plus", "pro": "ChatGPT Pro", "team": "ChatGPT Team",
@@ -98,11 +116,11 @@ def parse_iso_epoch(value):
 def fmt_age(seconds):
     minutes = max(0, int(seconds // 60))
     if minutes < 60:
-        return f"{minutes} perce"
+        return tr(f"{minutes} perce", f"vor {minutes} Min.")
     hours = minutes // 60
     if hours < 48:
-        return f"{hours} órája"
-    return f"{hours // 24} napja"
+        return tr(f"{hours} órája", f"vor {hours} Std.")
+    return tr(f"{hours // 24} napja", f"vor {hours // 24} Tagen")
 
 
 def format_codex_usage(snapshot, now=None):
@@ -113,17 +131,17 @@ def format_codex_usage(snapshot, now=None):
     # to a window that no longer exists.
     now = time.time() if now is None else now
     if "codex" not in snapshot:
-        return "Codex: nem mérhető (a lekérdezés nem adott Codex-adatot)."
+        return tr("Codex: nem mérhető (a lekérdezés nem adott Codex-adatot).", "Codex: nicht messbar (die Abfrage lieferte keine Codex-Daten).")
     cx = snapshot.get("codex") or {}
     # Codex never ran on this host: not an error, so not "nem mérhető". Keyed
     # on the collector's reason field, never on its (English) error text.
     if cx.get("reason") == "no_sessions":
-        return "Codex: ezen a gépen még nem futott, nincs mért adat."
+        return tr("Codex: ezen a gépen még nem futott, nincs mért adat.", "Codex: lief auf diesem Rechner noch nicht, keine Messdaten.")
     if not cx.get("ok"):
-        reason = cx.get("error") or cx.get("source") or "ismeretlen hiba"
-        return f"Codex: nem mérhető ({reason})."
+        reason = cx.get("error") or cx.get("source") or tr("ismeretlen hiba", "unbekannter Fehler")
+        return tr(f"Codex: nem mérhető ({reason}).", f"Codex: nicht messbar ({reason}).")
     plan = cx.get("plan_type")
-    title = f"Codex ({CODEX_PLAN_NAMES.get(plan, f'ChatGPT {plan}')}) keret-állapot" if plan else "Codex keret-állapot"
+    title = tr(f"Codex ({CODEX_PLAN_NAMES.get(plan, f'ChatGPT {plan}')}) keret-állapot", f"Codex-Kontingent ({CODEX_PLAN_NAMES.get(plan, f'ChatGPT {plan}')})") if plan else tr("Codex keret-állapot", "Codex-Kontingent")
     taken = parse_iso_epoch(cx.get("snapshot_at")) if cx.get("snapshot_at") else None
     if taken is None and cx.get("source_file"):
         try:
@@ -131,10 +149,10 @@ def format_codex_usage(snapshot, now=None):
         except OSError:
             taken = None
     if taken is None:
-        when = "az adat ideje ismeretlen"
+        when = tr("az adat ideje ismeretlen", "Zeitpunkt der Daten unbekannt")
     else:
-        when = f"adat: {fmt_reset(taken)}, {fmt_age(now - taken)}"
-    lines = [f"{title} ({when}, a legutóbbi Codex-futásból, nem élő lekérdezés):"]
+        when = tr(f"adat: {fmt_reset(taken)}, {fmt_age(now - taken)}", f"Stand: {fmt_reset(taken)}, {fmt_age(now - taken)}")
+    lines = [tr(f"{title} ({when}, a legutóbbi Codex-futásból, nem élő lekérdezés):", f"{title} ({when}, aus dem letzten Codex-Lauf, keine Live-Abfrage):")]
     windows = cx.get("windows") or {}
     for key, label in CODEX_WINDOW_LABELS:
         win = windows.get(key)
@@ -146,15 +164,16 @@ def format_codex_usage(snapshot, now=None):
         except (TypeError, ValueError):
             expired = False
         if expired:
-            lines.append(f"- {label}: nincs friss adat (az ablak lejárt {fmt_reset(resets)}-kor)")
+            lines.append(tr(f"- {label}: nincs friss adat (az ablak lejárt {fmt_reset(resets)}-kor)", f"- {label}: keine aktuellen Daten (das Fenster endete am {fmt_reset(resets)})"))
             continue
         used = win["used_percent"]
         lines.append(
-            f"- {label}: {100 - used:.0f}% van hátra ({used:.0f}% elhasználva), "
-            f"megújul: {fmt_reset(resets)}"
+            tr(f"- {label}: {100 - used:.0f}% van hátra ({used:.0f}% elhasználva), "
+            f"megújul: {fmt_reset(resets)}", f"- {label}: noch {100 - used:.0f} % übrig ({used:.0f} % verbraucht), "
+            f"wird zurückgesetzt: {fmt_reset(resets)}")
         )
     if len(lines) == 1:
-        return "Codex: nem mérhető (a naplóban nincs 5 órás vagy heti ablak-adat)."
+        return tr("Codex: nem mérhető (a naplóban nincs 5 órás vagy heti ablak-adat).", "Codex: nicht messbar (im Protokoll stehen keine Daten zum 5-Stunden- oder Wochenfenster).")
     return "\n".join(lines)
 
 

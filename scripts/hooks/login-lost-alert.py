@@ -37,6 +37,14 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ledger_lib  # noqa: E402
+from hook_lang import install_lang  # noqa: E402
+
+DE = install_lang() == "de"  # LANGDEHOOKS1221
+
+
+def tr(hu, de):
+    return de if DE else hu
+
 
 STATE_FILE = "login-alert-state.json"
 REPEAT_SECONDS = 30 * 60
@@ -156,7 +164,8 @@ def _save(f, data):
     f.flush()
 
 
-ACTION = "Teendő: a dashboardon az ügynök kártyáján a „Bejelentkezés” gomb."
+ACTION = tr("Teendő: a dashboardon az ügynök kártyáján a „Bejelentkezés” gomb.",
+            "Was zu tun ist: im Dashboard auf der Karte des Agenten die Schaltfläche „Anmelden“.")
 
 
 def _session_key(payload):
@@ -199,9 +208,14 @@ def handle(agent_id, v, now, session="-", event=""):
                     text = (f"RIASZTÁS: a(z) {agent_id} ügynök Claude-bejelentkezése kiesett "
                             f"({_hhmm(st['since'])} óta). Minden kérésre csak azt válaszolja, hogy jelentkezzen be, "
                             f"tehát addig nem dolgozik. {ACTION}")
+                    text = tr(text, f"ALARM: Die Claude-Anmeldung des Agenten {agent_id} ist ausgefallen "
+                                    f"(seit {_hhmm(st['since'])}). Auf jede Anfrage antwortet er nur, dass er sich anmelden "
+                                    f"soll, er arbeitet also bis dahin nicht. {ACTION}")
                 else:
                     text = (f"RIASZTÁS, ismétlés: a(z) {agent_id} ügynök {_hhmm(st['since'])} óta nincs bejelentkezve "
                             f"({st['failed_turns']} sikertelen kör). {ACTION}")
+                    text = tr(text, f"ALARM, Wiederholung: Der Agent {agent_id} ist seit {_hhmm(st['since'])} nicht angemeldet "
+                                    f"({st['failed_turns']} fehlgeschlagene Runden). {ACTION}")
                 if notify(text):
                     st["last_alert"] = now
             data[agent_id] = st
@@ -228,10 +242,15 @@ def handle(agent_id, v, now, session="-", event=""):
                 if st.get("own_recovery"):
                     msg = (f"HELYREÁLLT: a(z) {agent_id} ügynök újra rendesen válaszol "
                            f"(kiesés {_hhmm(st['since'])} és {_hhmm(now)} között, kb. {minutes} perc).")
+                    msg = tr(msg, f"BEHOBEN: Der Agent {agent_id} antwortet wieder normal "
+                                  f"(Ausfall von {_hhmm(st['since'])} bis {_hhmm(now)}, ca. {minutes} Minuten).")
                 else:
                     msg = (f"VALÓSZÍNŰLEG HELYREÁLLT: a(z) {agent_id} ügynök egy munkamenete rendesen válaszol, a kiesett "
                            f"munkamenet egy órája nem jelzett (kiesés {_hhmm(st['since'])} óta). "
                            f"Ha még nincs bejelentkezve, a következő köre új riasztást küld.")
+                    msg = tr(msg, f"WAHRSCHEINLICH BEHOBEN: Eine Sitzung des Agenten {agent_id} antwortet normal, die ausgefallene "
+                                  f"Sitzung hat sich seit einer Stunde nicht gemeldet (Ausfall seit {_hhmm(st['since'])}). "
+                                  f"Ist er noch nicht angemeldet, löst seine nächste Runde einen neuen Alarm aus.")
                 sent = notify(msg)
                 if not sent:
                     # Keep the outage so the next normal turn sends the "recovered" message again.

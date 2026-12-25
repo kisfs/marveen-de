@@ -18,6 +18,8 @@
 // that is how a later release turns a planned entry into a real one without
 // touching this file's builtin list.
 
+import { commandLang, type Tri } from './command-lang.js'
+
 export type CommandKind = 'read' | 'write'
 export type CommandChannel = 'telegram' | 'discord' | 'gromzo'
 
@@ -161,9 +163,43 @@ export function commandHelpText(name: string, channel: CommandChannel = 'telegra
   if (own?.help) return own.help(channel)
   const out = [`/${name}`]
   for (const e of forName) out.push(helpLine(e))
-  if (forName[0].source === 'custom') out.push('', 'Saját parancs; a definíciója a dashboardon szerkeszthető.')
+  if (forName[0].source === 'custom') out.push('', CMD_TEXT.customNote[commandLang()])
   return out.join('\n')
 }
+
+// LANGDECMD1221: the registry's own replies; hu is the original, en the source of de (command-lang.ts).
+export const CMD_TEXT = {
+  customNote: {
+    hu: 'Saját parancs; a definíciója a dashboardon szerkeszthető.',
+    en: 'Custom command; you can edit its definition on the dashboard.',
+    de: 'Eigener Befehl. Die Definition kannst du im Dashboard bearbeiten.',
+  },
+  unknown: {
+    hu: (n: string) => `Ismeretlen parancs: /${n}. Nem futtattam semmit. Lásd /help.`,
+    en: (n: string) => `Unknown command: /${n}. Nothing was run. See /help.`,
+    de: (n: string) => `Unbekannter Befehl: /${n}. Es wurde nichts ausgeführt. Siehe /help.`,
+  },
+  planned: {
+    hu: (u: string) => `Tervezett, még nem elérhető: ${u}\nNem futtattam semmit. Lásd /help.`,
+    en: (u: string) => `Planned, not available yet: ${u}\nNothing was run. See /help.`,
+    de: (u: string) => `Geplant, noch nicht verfügbar: ${u}\nEs wurde nichts ausgeführt. Siehe /help.`,
+  },
+  error: {
+    hu: (n: string, m: string) => `Hiba a(z) /${n} futtatásakor: ${m}`,
+    en: (n: string, m: string) => `Error while running /${n}: ${m}`,
+    de: (n: string, m: string) => `Fehler beim Ausführen von /${n}: ${m}`,
+  },
+  plannedTag: { hu: ' (tervezett)', en: ' (planned)', de: ' (geplant)' },
+  helpHead: {
+    hu: 'Minden parancs után ?: részletes súgó példákkal, pl. /board ?',
+    en: 'A ? after any command gives detailed help with examples, e.g. /board ?',
+    de: 'Ein ? hinter einem Befehl zeigt die ausführliche Hilfe mit Beispielen, z. B. /board ?',
+  },
+  writeNoConfirm: { hu: 'MODOSÍT, megerősítés nélkül', en: 'CHANGES, without confirmation', de: 'ÄNDERT ETWAS, ohne Rückfrage' },
+  writeConfirm: { hu: 'MODOSÍT, megerősítéssel', en: 'CHANGES, with confirmation', de: 'ÄNDERT ETWAS, mit Rückfrage' },
+  custom: { hu: 'SAJÁT', en: 'CUSTOM', de: 'EIGENE' },
+  none: { hu: 'nincs', en: 'none', de: 'keine' },
+} satisfies Record<string, Tri<unknown>>
 
 export type DispatchOutcome = 'ran' | 'planned' | 'unknown' | 'not-command' | 'error'
 
@@ -180,11 +216,11 @@ export async function dispatchCommand(text: string, ctx: CommandContext): Promis
   }
   const spec = resolveCommand(parsed.name, parsed.args, channel)
   if (!spec) {
-    await ctx.reply(`Ismeretlen parancs: /${parsed.name}. Nem futtattam semmit. Lásd /help.`)
+    await ctx.reply(CMD_TEXT.unknown[commandLang()](parsed.name))
     return 'unknown'
   }
   if (spec.planned || !spec.run) {
-    await ctx.reply(`Tervezett, még nem elérhető: ${usageOf(spec)}\nNem futtattam semmit. Lásd /help.`)
+    await ctx.reply(CMD_TEXT.planned[commandLang()](usageOf(spec)))
     return 'planned'
   }
   try {
@@ -192,13 +228,13 @@ export async function dispatchCommand(text: string, ctx: CommandContext): Promis
     return 'ran'
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    await ctx.reply(`Hiba a(z) /${parsed.name} futtatásakor: ${msg}`)
+    await ctx.reply(CMD_TEXT.error[commandLang()](parsed.name, msg))
     return 'error'
   }
 }
 
-function helpLine(e: CommandSpec): string {
-  return `${usageOf(e)}: ${e.description}${e.planned ? ' (tervezett)' : ''}`
+function helpLine(e: CommandSpec, lang = commandLang()): string {
+  return `${usageOf(e)}: ${e.description}${e.planned ? CMD_TEXT.plannedTag[lang] : ''}`
 }
 
 // /help text, generated from the registry. Sections follow CMD920 3.2.
@@ -212,20 +248,21 @@ export function renderHelp(channel: CommandChannel = 'telegram'): string {
   // Owner feedback (ELSOKOR922 Phase 7 A-smoke): the read list needs no header
   // of its own, and "MODOSÍT" says more than "ÍR" about what a write does.
   // First line (owner feedback 2026-09-24): the "?" is the way into every command.
-  const out: string[] = ['Minden parancs után ?: részletes súgó példákkal, pl. /board ?', '']
-  for (const e of read) out.push(helpLine(e))
+  const lang = commandLang()
+  const out: string[] = [CMD_TEXT.helpHead[lang], '']
+  for (const e of read) out.push(helpLine(e, lang))
   out.push('')
-  out.push('MODOSÍT, megerősítés nélkül')
-  if (write.length === 0) out.push('nincs')
-  for (const e of write) out.push(helpLine(e))
+  out.push(CMD_TEXT.writeNoConfirm[lang])
+  if (write.length === 0) out.push(CMD_TEXT.none[lang])
+  for (const e of write) out.push(helpLine(e, lang))
   out.push('')
-  out.push('MODOSÍT, megerősítéssel')
-  if (confirm.length === 0) out.push('nincs')
-  for (const e of confirm) out.push(helpLine(e))
+  out.push(CMD_TEXT.writeConfirm[lang])
+  if (confirm.length === 0) out.push(CMD_TEXT.none[lang])
+  for (const e of confirm) out.push(helpLine(e, lang))
   out.push('')
-  out.push('SAJÁT')
-  if (custom.length === 0) out.push('nincs')
-  for (const e of custom) out.push(helpLine(e))
+  out.push(CMD_TEXT.custom[lang])
+  if (custom.length === 0) out.push(CMD_TEXT.none[lang])
+  for (const e of custom) out.push(helpLine(e, lang))
   return out.join('\n')
 }
 

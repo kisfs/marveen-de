@@ -40,6 +40,27 @@ import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+sys.path.insert(0, os.path.join(ROOT, "scripts", "hooks"))
+try:
+    from hook_lang import install_lang  # LANGDEHOOKS1221
+except Exception:
+    def install_lang(start=None):
+        return "hu"
+
+TEXTS = {
+    "hu": {"working": "dolgozom…", "background": "háttérfolyamat fut",
+           "died": "⚠️ A munkamenet leállt munka közben, ez a válasz nem fog megérkezni. Küldd el újra a kérést."},
+    "en": {"working": "working…", "background": "background process running",
+           "died": "⚠️ The session stopped mid-work, so this answer will not arrive. Please send the request again."},
+    "de": {"working": "arbeite…", "background": "Hintergrundprozess läuft",
+           "died": "⚠️ Die Sitzung wurde während der Arbeit beendet, diese Antwort kommt nicht mehr. Sende die Anfrage bitte noch einmal."},
+}
+
+
+def tx(key):
+    return TEXTS[install_lang(ROOT)][key]
+
 CONFIG_PATH = os.path.join(ROOT, "store", "progress-config.json")
 STATE_PATH = os.path.join(ROOT, "store", "progress-live-state.json")
 LOG_PATH = os.path.join(ROOT, "store", "progress-live.log")
@@ -284,7 +305,7 @@ def classify_pane(out):
                 return ("live", text)
         # Working, but the detail line was not on screen this frame.
         busy = re.search(r"(\d+ shells?|\d+ tasks?|monitor)", out)
-        return ("live", f"dolgozom… ({busy.group(1)})" if busy else "dolgozom…")
+        return ("live", f"{tx('working')} ({busy.group(1)})" if busy else tx("working"))
     # No turn in flight. A background bash shell, the monitor or a sub-agent
     # can still be running, and before this the owner saw nothing at all in
     # that case: the indicator had already been deleted at the end of the
@@ -294,7 +315,7 @@ def classify_pane(out):
     if line is None:
         return None
     counters = BG_COUNTER_RE.findall(line)
-    return ("background", f"háttérfolyamat fut ({', '.join(counters)})") if counters else None
+    return ("background", f"{tx('background')} ({', '.join(counters)})") if counters else None
 
 
 def status_line(agent):
@@ -457,8 +478,7 @@ def main():
                     if not session_alive(agent):
                         api(tok, "editMessageText", {
                             "chat_id": cid, "message_id": mid,
-                            "text": "⚠️ A munkamenet leállt munka közben, ez a válasz "
-                                    "nem fog megérkezni. Küldd el újra a kérést.",
+                            "text": tx("died"),
                         })
                         st.pop(f"{agent}:mid", None)
                         st.pop(f"{agent}:text", None)

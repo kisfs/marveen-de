@@ -12,6 +12,7 @@
 // ORDER. /stop never waits for anything. Every other write runs one after the other; reads run at once. The loop asks
 // for the next command as soon as it took one, so a slow command never keeps /stop from reaching this process.
 
+import { commandLang, type Tri } from './command-lang.js'
 import { lstatSync, accessSync, constants } from 'node:fs'
 import { dirname } from 'node:path'
 import { logger } from '../logger.js'
@@ -119,14 +120,36 @@ export function readGromzoCommand(v: unknown, names: readonly string[]): GromzoC
   return { id: c.id, name: c.name, text: c.text, originMs: c.origin_ms, receivedMs: c.received_ms }
 }
 
-export const TOO_OLD_REPLY = (name: string) => `Nem futott le: /${name}. Az üzenet több mint ${WRITE_MAX_AGE_MS / 60_000} perce íródott. Küldd el újra, ha még kell.`
-export const WAITED_REPLY = (name: string) => `Nem futott le: /${name}. Túl sokáig várt egy másik parancs mögött. Küldd el újra, ha még kell.`
-export const CUT_LINE = '(A válasz többi része nem fért ki.)'
+/** LANGDESYNC1225: the texts of this path; hu is the original, en the source of de (command-lang.ts). */
+export const GROMZO_TEXT = {
+  tooOld: {
+    hu: (n: string, min: number) => `Nem futott le: /${n}. Az üzenet több mint ${min} perce íródott. Küldd el újra, ha még kell.`,
+    en: (n: string, min: number) => `Not run: /${n}. The message was written more than ${min} minutes ago. Send it again if you still need it.`,
+    de: (n: string, min: number) => `Nicht ausgeführt: /${n}. Die Nachricht ist mehr als ${min} Minuten alt. Schick den Befehl noch einmal, wenn du ihn noch brauchst.`,
+  },
+  waited: {
+    hu: (n: string) => `Nem futott le: /${n}. Túl sokáig várt egy másik parancs mögött. Küldd el újra, ha még kell.`,
+    en: (n: string) => `Not run: /${n}. It waited too long behind another command. Send it again if you still need it.`,
+    de: (n: string) => `Nicht ausgeführt: /${n}. Der Befehl hat zu lange hinter einem anderen gewartet. Schick ihn noch einmal, wenn du ihn noch brauchst.`,
+  },
+  cut: { hu: '(A válasz többi része nem fért ki.)', en: '(The rest of the answer did not fit.)', de: '(Der Rest der Antwort hat nicht mehr hineingepasst.)' },
+  done: { hu: 'Kész.', en: 'Done.', de: 'Fertig.' },
+  failed: {
+    hu: (n: string) => `Hiba a(z) /${n} futtatásakor. Részletek a dashboard naplójában.`,
+    en: (n: string) => `Error while running /${n}. Details are in the dashboard log.`,
+    de: (n: string) => `Fehler beim Ausführen von /${n}. Einzelheiten stehen im Protokoll des Dashboards.`,
+  },
+  quotaFailed: { hu: 'Nem sikerült lekérdezni a keret-állapotot.', en: 'The quota could not be read.', de: 'Der Kontingentstand ließ sich nicht abfragen.' },
+} satisfies Record<string, Tri<unknown>>
+
+export const TOO_OLD_REPLY = (name: string) => GROMZO_TEXT.tooOld[commandLang()](name, WRITE_MAX_AGE_MS / 60_000)
+export const WAITED_REPLY = (name: string) => GROMZO_TEXT.waited[commandLang()](name)
+export const CUT_LINE = GROMZO_TEXT.cut.hu
 
 /** What mxd takes: no control character but the line break and the tab, at most REPLY_MAX_BYTES, never empty. */
 export function replyText(raw: string): string {
   const text = raw.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '').trim()
-  if (!text) return 'Kész.'
+  if (!text) return GROMZO_TEXT.done[commandLang()]
   if (Buffer.byteLength(text) <= REPLY_MAX_BYTES) return text
   const kept: string[] = []
   let bytes = 0
@@ -137,7 +160,7 @@ export function replyText(raw: string): string {
   }
   // One line over the limit by itself: cut on a character, never inside one.
   const head = kept.length > 0 ? kept.join('\n') : Buffer.from(text).subarray(0, REPLY_MAX_BYTES).toString('utf8').replace(/\ufffd+$/, '')
-  return `${head}\n${CUT_LINE}`
+  return `${head}\n${GROMZO_TEXT.cut[commandLang()]}`
 }
 
 /** These mean that nothing went out and the id is still good (mxd keeps it); every other refusal is final. */
@@ -210,7 +233,7 @@ export async function runGromzoCommand(cmd: GromzoCommand, deps: GromzoCommandDe
       }
     } catch (err) {
       logger.warn({ err, command: cmd.name }, 'gromzo commands: a command failed')
-      replies.push(`Hiba a(z) /${cmd.name} futtatásakor. Részletek a dashboard naplójában.`)
+      replies.push(GROMZO_TEXT.failed[commandLang()](cmd.name))
     }
     const a = await answerGromzo(cmd.id, replies.join('\n\n'), queued.length > 0, deps)
     // Queued only when the owner was told so: mxd says "unknown, and not run again" about an answer that never came.

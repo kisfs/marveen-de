@@ -24,7 +24,7 @@
 import type http from 'node:http'
 import { json, readBody } from '../http-helpers.js'
 import { parseCommand, resolveCommand, dispatchCommand, botCommandList, isHelpRequest, hasCommand, type DispatchOutcome } from '../commands.js'
-import { resolveOwnerIdentity, readDiscordOwnerSetting, DISCORD_USER_ID_RX, OWNER_UNSET_REPLY, type OwnerIdentity } from '../../owner-identity.js'
+import { resolveOwnerIdentity, readDiscordOwnerSetting, DISCORD_USER_ID_RX, ownerUnsetReply, type OwnerIdentity } from '../../owner-identity.js'
 import { checkWriteEvidence, WRITE_EVIDENCE_REPLY, type WriteEvidenceCheck } from '../write-evidence.js'
 import { onMainTurnEnded } from '../main-model.js'
 import { logger } from '../../logger.js'
@@ -96,7 +96,7 @@ export function ownerUnsetResult(text: string, identity: OwnerIdentity): Dispatc
   // recognised the way dispatchForChat recognises a registry command (resolveCommand)
   const parsed = parseCommand(text)
   if (!parsed || !resolveCommand(parsed.name, isHelpRequest(parsed.args) ? [] : parsed.args)) return null
-  return { handled: true, outcome: 'owner-unset', replies: [OWNER_UNSET_REPLY] }
+  return { handled: true, outcome: 'owner-unset', replies: [ownerUnsetReply()] }
 }
 
 export const FORWARDED_REPLY = (name: string) => `Továbbított üzenetből nem futtatok parancsot: /${name}. Ha kell, írd be magad.`

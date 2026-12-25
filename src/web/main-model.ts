@@ -40,6 +40,225 @@ import { registerCommand, parseCommand, resolveCommand } from './commands.js'
 import { queuePendingWrite, readPendingWrite, runPendingWrite, clearPendingWrite, loggedCommand, tellDropped, PENDING_WRITE_FILE, PENDING_WRITE_TTL_MS, type PendingOrigin } from './pending-write.js'
 import { formatDayClock, formatSpan, modelsDiffer, formatTokens } from './system-status.js'
 import { EFFORT_LEVELS } from '../config-registry.js'
+import { commandLang, type CommandLang, type Tri } from './command-lang.js'
+
+// LANGDECMD1221: the owner-facing texts of /model writes, the hold sweep's notes and the turn-end retry.
+// Model names, ids, effort levels and the 4h/30m/keep tokens stay as they are.
+export const MODEL_TEXT = {
+  choicesNotObject: {
+    hu: 'model-choices.json: objektum kell (név -> { id, purpose, default_hold_minutes })',
+    en: 'model-choices.json: must be an object (name -> { id, purpose, default_hold_minutes })',
+    de: 'model-choices.json: muss ein Objekt sein (Name -> { id, purpose, default_hold_minutes })',
+  },
+  choiceBadId: {
+    hu: (n: string) => `model-choices.json: "${n}" id-ja érvénytelen`,
+    en: (n: string) => `model-choices.json: the id of "${n}" is invalid`,
+    de: (n: string) => `model-choices.json: Die ID von „${n}“ ist ungültig`,
+  },
+  usage: {
+    hu: 'Használat: /model [<választás>] [<effort>] [<idő>|keep], pl. /model opus, /model opus low 4m, /model low 5m, /model opus keep',
+    en: 'Usage: /model [<choice>] [<effort>] [<time>|keep], e.g. /model opus, /model opus low 4m, /model low 5m, /model opus keep',
+    de: 'Verwendung: /model [<Auswahl>] [<Effort>] [<Dauer>|keep], z. B. /model opus, /model opus low 4m, /model low 5m, /model opus keep',
+  },
+  twiceEffort: {
+    hu: (r: string) => `Kétszer adtál meg effortot: „${r}”.`,
+    en: (r: string) => `You gave an effort twice: “${r}”.`,
+    de: (r: string) => `Du hast zweimal einen Effort angegeben: „${r}“.`,
+  },
+  twiceModel: {
+    hu: (r: string) => `Kétszer adtál meg modellt: „${r}”.`,
+    en: (r: string) => `You gave a model twice: “${r}”.`,
+    de: (r: string) => `Du hast zweimal ein Modell angegeben: „${r}“.`,
+  },
+  twiceTime: {
+    hu: (r: string) => `Kétszer adtál meg időt: „${r}”.`,
+    en: (r: string) => `You gave a time twice: “${r}”.`,
+    de: (r: string) => `Du hast zweimal eine Dauer angegeben: „${r}“.`,
+  },
+  notUnderstood: {
+    hu: (r: string, names: string, fromFile: boolean, levels: string) => `Nem értem: „${r}”. Modell: ${names}${fromFile ? '' : ' (a store/model-choices.json hiányzik, csak a konfigurált modell)'} · effort: ${levels} · idő: 4h, 30m, keep.`,
+    en: (r: string, names: string, fromFile: boolean, levels: string) => `I don't understand “${r}”. Model: ${names}${fromFile ? '' : ' (store/model-choices.json is missing, so only the configured model)'} · effort: ${levels} · time: 4h, 30m, keep.`,
+    de: (r: string, names: string, fromFile: boolean, levels: string) => `„${r}“ verstehe ich nicht. Möglich sind: Modell ${names}${fromFile ? '' : ' (store/model-choices.json fehlt, daher nur das eingestellte Modell)'} · Effort ${levels} · Dauer 4h, 30m, keep.`,
+  },
+  noTarget: {
+    hu: 'Nem váltottam: adj meg modellt vagy effortot, pl. /model opus 30m vagy /model low 5m.',
+    en: 'Nothing switched: give a model or an effort, e.g. /model opus 30m or /model low 5m.',
+    de: 'Nichts umgestellt: Gib ein Modell oder einen Effort an, z. B. /model opus 30m oder /model low 5m.',
+  },
+  holdBadModel: {
+    hu: 'érvénytelen modell-azonosító a tartás-fájlban (model vagy revert_to)',
+    en: 'invalid model id in the hold file (model or revert_to)',
+    de: 'ungültige Modell-ID in der Befristungsdatei (model oder revert_to)',
+  },
+  holdBadEffort: {
+    hu: 'érvénytelen effort-érték a tartás-fájlban (effort vagy revert_effort)',
+    en: 'invalid effort value in the hold file (effort or revert_effort)',
+    de: 'ungültiger Effort-Wert in der Befristungsdatei (effort oder revert_effort)',
+  },
+  holdBadField: {
+    hu: 'hiányzó vagy hibás mező (model+revert_to vagy effort, és until)',
+    en: 'missing or invalid field (model+revert_to or effort, and until)',
+    de: 'fehlendes oder ungültiges Feld (model+revert_to oder effort, und until)',
+  },
+  windowWarning: {
+    hu: (m: string, l: string, a: string) => `Figyelem: a(z) ${m} kontextus-ablaka (${l}) kisebb, mint a beállított tömörítési határ (${a}); a Claude Code ilyenkor szó nélkül levágja a kontextust.`,
+    en: (m: string, l: string, a: string) => `Warning: the context window of ${m} (${l}) is smaller than the configured compaction limit (${a}); Claude Code then cuts the context without a word.`,
+    de: (m: string, l: string, a: string) => `Achtung: Das Kontextfenster von ${m} (${l}) ist kleiner als die eingestellte Komprimierungsgrenze (${a}). Claude Code schneidet den Kontext dann kommentarlos ab.`,
+  },
+  confirmStuck: {
+    hu: (n: string, session: string) => `Figyelem: a Claude Code megerősítést kért a váltáshoz (${n}, „Switch model?”), és az ablak a válaszom után is nyitva maradt. Amíg nyitva van, a fő session nem fogad üzenetet. Kézi feloldás a gépen: tmux send-keys -t ${session} 1`,
+    en: (n: string, session: string) => `Warning: Claude Code asked to confirm the switch (${n}, “Switch model?”), and the dialog stayed open after my reply. While it is open, the main session takes no messages. To clear it by hand on the machine: tmux send-keys -t ${session} 1`,
+    de: (n: string, session: string) => `Achtung: Claude Code hat für den Wechsel (${n}, „Switch model?“) eine Bestätigung verlangt, und der Dialog ist nach meiner Antwort offen geblieben. Solange er offen ist, nimmt die Hauptsitzung keine Nachrichten an. Schließen kannst du ihn am Rechner von Hand mit: tmux send-keys -t ${session} 1`,
+  },
+  effortAuto: { hu: 'alap (auto)', en: 'default (auto)', de: 'Standard (auto)' },
+  rejected: {
+    hu: (m: string, why: string) => `Nem váltottam: a Claude Code elutasította a(z) ${m} modellt${why ? ` (${why})` : ''}.`,
+    en: (m: string, why: string) => `Nothing switched: Claude Code rejected the model ${m}${why ? ` (${why})` : ''}.`,
+    de: (m: string, why: string) => `Nicht umgestellt: Claude Code hat das Modell ${m} abgelehnt${why ? ` (${why})` : ''}.`,
+  },
+  choicesUnreadable: {
+    hu: (e: string) => `Nem váltottam: a választék olvashatatlan (${e}).`,
+    en: (e: string) => `Nothing switched: the choice list cannot be read (${e}).`,
+    de: (e: string) => `Nicht umgestellt: Die Modellauswahl ist nicht lesbar (${e}).`,
+  },
+  badChoiceId: {
+    hu: (id: string) => `Nem váltottam: érvénytelen modell-azonosító: ${id}`,
+    en: (id: string) => `Nothing switched: invalid model id: ${id}`,
+    de: (id: string) => `Nicht umgestellt: ungültige Modell-ID: ${id}`,
+  },
+  noEffortSupport: {
+    hu: (n: string) => `Nem állítottam: a most futó ${n} nem támogat effortot.`,
+    en: (n: string) => `Not set: the running model ${n} does not support effort.`,
+    de: (n: string) => `Nicht eingestellt: Das laufende Modell ${n} unterstützt keinen Effort.`,
+  },
+  busySwitch: {
+    hu: (why: string) => `Nem váltottam: a session ${why}.`,
+    en: (why: string) => `Nothing switched: the session ${why}.`,
+    de: (why: string) => `Nicht umgestellt: Die Sitzung ${why}.`,
+  },
+  busySet: {
+    hu: (why: string) => `Nem állítottam: a session ${why}.`,
+    en: (why: string) => `Not set: the session ${why}.`,
+    de: (why: string) => `Nicht eingestellt: Die Sitzung ${why}.`,
+  },
+  switched: { hu: (n: string) => `Átváltva: ${n}.`, en: (n: string) => `Switched: ${n}.`, de: (n: string) => `Umgestellt: ${n}.` },
+  sentUnacked: {
+    hu: (n: string) => `Elküldve: ${n} (a Claude Code még nem igazolta vissza).`,
+    en: (n: string) => `Sent: ${n} (Claude Code has not confirmed it yet).`,
+    de: (n: string) => `Gesendet: ${n} (Claude Code hat es noch nicht bestätigt).`,
+  },
+  effortDropped: {
+    hu: (n: string, l: string) => `A ${n} nem támogat effortot, a(z) ${l} szintet nem küldtem el.`,
+    en: (n: string, l: string) => `${n} does not support effort, so I did not send the level ${l}.`,
+    de: (n: string, l: string) => `${n} unterstützt keinen Effort, die Stufe ${l} habe ich deshalb nicht gesendet.`,
+  },
+  effortSet: { hu: (l: string) => `Effort: ${l}.`, en: (l: string) => `Effort: ${l}.`, de: (l: string) => `Effort: ${l}.` },
+  keepModel: {
+    hu: (n: string) => `Tartós: újraindulás után is ${n} indul.`,
+    en: (n: string) => `Permanent: ${n} starts after a restart too.`,
+    de: (n: string) => `Dauerhaft: ${n} bleibt auch nach einem Neustart.`,
+  },
+  keepEffortOnly: {
+    hu: 'A „keep” csak a modellre vonatkozik; az effort a session következő újraindulásáig marad.',
+    en: '“keep” applies to the model only; the effort stays until the session restarts next time.',
+    de: '„keep“ gilt nur für das Modell. Der Effort bleibt bis zum nächsten Neustart der Sitzung.',
+  },
+  temporary: {
+    hu: (u: string, span: string, back: string) => `Ideiglenes: ${u}-ig (${span}), utána vissza: ${back}.`,
+    en: (u: string, span: string, back: string) => `Temporary: until ${u} (${span}), then back to: ${back}.`,
+    de: (u: string, span: string, back: string) => `Befristet bis ${u} (${span}), danach zurück auf ${back}.`,
+  },
+  willReport: {
+    hu: 'Ha a következő kör mást mér, szólok.',
+    en: 'If the next round shows a different model, I will tell you.',
+    de: 'Zeigt die nächste Runde ein anderes Modell, sage ich dir Bescheid.',
+  },
+  holdUnreadable: {
+    hu: (e: string) => `Nem váltottam: a main-model-hold.json olvashatatlan (${e}).`,
+    en: (e: string) => `Nothing switched: main-model-hold.json cannot be read (${e}).`,
+    de: (e: string) => `Nicht umgestellt: main-model-hold.json ist nicht lesbar (${e}).`,
+  },
+  alreadyBase: {
+    hu: (n: string) => `Már az alapmodell fut: ${n}.`,
+    en: (n: string) => `The base model is already running: ${n}.`,
+    de: (n: string) => `Das Standardmodell läuft schon: ${n}.`,
+  },
+  backWhenFree: {
+    hu: (why: string) => `A session ${why}; a visszaváltás megtörténik, amint szabad.`,
+    en: (why: string) => `The session ${why}; the switch back happens as soon as it is free.`,
+    de: (why: string) => `Die Sitzung ${why}. Zurückgestellt wird, sobald sie frei ist.`,
+  },
+  badConfigId: {
+    hu: (v: string) => `Nem váltottam: érvénytelen modell-azonosító a konfigurációban: ${v}`,
+    en: (v: string) => `Nothing switched: invalid model id in the configuration: ${v}`,
+    de: (v: string) => `Nicht umgestellt: ungültige Modell-ID in der Konfiguration: ${v}`,
+  },
+  backAcked: { hu: (n: string) => `Visszaváltva: ${n}`, en: (n: string) => `Switched back: ${n}`, de: (n: string) => `Zurückgestellt: ${n}` },
+  backSent: {
+    hu: (n: string) => `Elküldve: vissza ${n}-ra (a Claude Code még nem igazolta vissza)`,
+    en: (n: string) => `Sent: back to ${n} (Claude Code has not confirmed it yet)`,
+    de: (n: string) => `Gesendet: zurück auf ${n} (Claude Code hat es noch nicht bestätigt)`,
+  },
+  holdCleared: { hu: ', a tartás törölve', en: ', the hold is removed', de: ', die Befristung ist aufgehoben' },
+  effortBack: { hu: (l: string) => `Effort vissza: ${l}.`, en: (l: string) => `Effort back to: ${l}.`, de: (l: string) => `Effort zurück auf: ${l}.` },
+  effortUsage: {
+    hu: (levels: string) => `Használat: /model effort <${levels}>`,
+    en: (levels: string) => `Usage: /model effort <${levels}>`,
+    de: (levels: string) => `Verwendung: /model effort <${levels}>`,
+  },
+  mismatch: {
+    hu: (m: string, want: string, back: string) => `Figyelem: a váltás után ${m} fut, nem ${want}. A tartás marad, lejáratkor visszaváltok: ${back}.`,
+    en: (m: string, want: string, back: string) => `Warning: after the switch ${m} is running, not ${want}. The hold stays; when it expires I switch back to: ${back}.`,
+    de: (m: string, want: string, back: string) => `Achtung: Nach dem Wechsel läuft ${m}, nicht ${want}. Die Befristung bleibt. Wenn sie abläuft, stelle ich auf ${back} zurück.`,
+  },
+  blockAlert: {
+    hu: (at: string, mins: number, why: string, back: string) => `A modell-tartás ${at}-kor lejárt, de a session ${mins} perce foglalt (${why}); a visszaváltás (${back}) vár. Mi fut: /runs`,
+    en: (at: string, mins: number, why: string, back: string) => `The model hold expired at ${at}, but the session has been busy for ${mins} min (it ${why}); the switch back (${back}) is waiting. What is running: /runs`,
+    de: (at: string, mins: number, why: string, back: string) => `Die Modell-Befristung ist am ${at} abgelaufen, aber die Sitzung ist seit ${mins} Min. beschäftigt (sie ${why}). Das Zurückstellen auf ${back} wartet. Was läuft: /runs`,
+  },
+  stuckExpired: {
+    hu: (t: string) => `A tartás lejárt, a visszaváltás elakadt. ${t}`,
+    en: (t: string) => `The hold expired, and the switch back got stuck. ${t}`,
+    de: (t: string) => `Die Befristung ist abgelaufen, das Zurückstellen hängt. ${t}`,
+  },
+  sweepBackAcked: {
+    hu: (a: string, b: string) => `visszaváltva ${a} -> ${b}`,
+    en: (a: string, b: string) => `switched back ${a} -> ${b}`,
+    de: (a: string, b: string) => `zurückgestellt ${a} -> ${b}`,
+  },
+  sweepBackSent: {
+    hu: (b: string) => `vissza ${b}-ra elküldve (a Claude Code még nem igazolta vissza)`,
+    en: (b: string) => `sent back to ${b} (Claude Code has not confirmed it yet)`,
+    de: (b: string) => `zurück auf ${b} gesendet (Claude Code hat es noch nicht bestätigt)`,
+  },
+  sweepEffortBack: { hu: (l: string) => `effort vissza: ${l}`, en: (l: string) => `effort back to: ${l}`, de: (l: string) => `Effort zurück auf: ${l}` },
+  holdExpired: { hu: (p: string) => `A tartás lejárt: ${p}.`, en: (p: string) => `The hold expired: ${p}.`, de: (p: string) => `Die Befristung ist abgelaufen: ${p}.` },
+  superseded: {
+    hu: (t: string) => `(A sorban várakozó „${t}” törölve: ez a parancs felülírta.)`,
+    en: (t: string) => `(The queued “${t}” was dropped: this command overrides it.)`,
+    de: (t: string) => `(Das wartende „${t}“ wurde verworfen: Dieser Befehl hat es ersetzt.)`,
+  },
+  retryLater: {
+    hu: (m: number) => `A kör végén megpróbálom, és szólok az eredményről (legfeljebb ${m} percig).`,
+    en: (m: number) => `I will try at the end of the round and tell you how it went (for up to ${m} minutes).`,
+    de: (m: number) => `Ich versuche es am Ende der Runde (höchstens ${m} Minuten lang) und sage dir dann, wie es ausgegangen ist.`,
+  },
+  usageSet: {
+    hu: (levels: string) => `/model [<választás>] [<${levels}>] [<idő>|keep]`,
+    en: (levels: string) => `/model [<choice>] [<${levels}>] [<time>|keep]`,
+    de: (levels: string) => `/model [<Auswahl>] [<${levels}>] [<Dauer>|keep]`,
+  },
+  descSet: {
+    hu: 'modell és/vagy effort; alapból 2 óra, majd vissza; keep = tartós (.env)',
+    en: 'model and/or effort; 2 hours by default, then back; keep = permanent (.env)',
+    de: 'Modell und/oder Effort; standardmäßig 2 Stunden, dann zurück; keep = dauerhaft (.env)',
+  },
+  descDefault: {
+    hu: 'azonnal vissza az alapmodellre (és az alap effortra)',
+    en: 'back to the base model right away (and to the base effort)',
+    de: 'sofort zurück zum Standardmodell (und zum Standard-Effort)',
+  },
+} satisfies Record<string, Tri<unknown>>
 
 export const DEFAULT_HOLD_MINUTES = 120
 export const BLOCK_ALERT_MS = 30 * 60_000
@@ -138,10 +357,10 @@ export function readModelChoices(file: string, configured: string): ChoiceList {
     return { choices: [{ name: configured, id: configured, defaultHoldMinutes: DEFAULT_HOLD_MINUTES }], fromFile: false }
   }
   const parsed = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, { id?: unknown; purpose?: unknown; default_hold_minutes?: unknown }>
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('model-choices.json: objektum kell (név -> { id, purpose, default_hold_minutes })')
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(MODEL_TEXT.choicesNotObject[commandLang()])
   const choices: ModelChoice[] = []
   for (const [name, v] of Object.entries(parsed)) {
-    if (!v || typeof v.id !== 'string' || !isValidModelId(v.id)) throw new Error(`model-choices.json: "${name}" id-ja érvénytelen`)
+    if (!v || typeof v.id !== 'string' || !isValidModelId(v.id)) throw new Error(MODEL_TEXT.choiceBadId[commandLang()](name))
     const hold = typeof v.default_hold_minutes === 'number' && v.default_hold_minutes > 0 ? Math.floor(v.default_hold_minutes) : DEFAULT_HOLD_MINUTES
     choices.push({ name, id: v.id, purpose: typeof v.purpose === 'string' ? v.purpose : undefined, defaultHoldMinutes: hold })
   }
@@ -165,35 +384,36 @@ export interface ModelArgs {
 // `/model low 5m` (effort only, on a timer) and `/model opus` all parse. The
 // separate `/model effort <level>` form is gone: nothing shipped yet
 // (ELSOKOR922 Phase 7, owner decision 2026-09-22).
-export function parseModelArgs(args: string[], list: ChoiceList): ModelArgs | string {
+export function parseModelArgs(args: string[], list: ChoiceList, lang: CommandLang = commandLang()): ModelArgs | string {
+  const T = MODEL_TEXT
   const a = args[0]?.toLowerCase() === 'set' ? args.slice(1) : args
-  if (a.length === 0) return 'Használat: /model [<választás>] [<effort>] [<idő>|keep], pl. /model opus, /model opus low 4m, /model low 5m, /model opus keep'
+  if (a.length === 0) return T.usage[lang]
   const out: ModelArgs = { choice: null, effort: null, hold: undefined }
   for (const raw of a) {
     const t = raw.trim().toLowerCase()
     // "/model effort high" (the plan's form) = "/model high"
     if (t === 'effort') continue
     if ((EFFORT_LEVELS as readonly string[]).includes(t)) {
-      if (out.effort) return `Kétszer adtál meg effortot: „${raw}”.`
+      if (out.effort) return T.twiceEffort[lang](raw)
       out.effort = t
       continue
     }
     const choice = resolveChoice(t, list)
     if (choice) {
-      if (out.choice) return `Kétszer adtál meg modellt: „${raw}”.`
+      if (out.choice) return T.twiceModel[lang](raw)
       out.choice = choice
       continue
     }
     const hold = parseHold(t)
     if (hold !== null && hold !== undefined) {
-      if (out.hold !== undefined) return `Kétszer adtál meg időt: „${raw}”.`
+      if (out.hold !== undefined) return T.twiceTime[lang](raw)
       out.hold = hold
       continue
     }
     const names = list.choices.map(c => c.name).join(', ')
-    return `Nem értem: „${raw}”. Modell: ${names}${list.fromFile ? '' : ' (a store/model-choices.json hiányzik, csak a konfigurált modell)'} · effort: ${EFFORT_LEVELS.join('|')} · idő: 4h, 30m, keep.`
+    return T.notUnderstood[lang](raw, names, list.fromFile, EFFORT_LEVELS.join('|'))
   }
-  if (!out.choice && !out.effort) return 'Nem váltottam: adj meg modellt vagy effortot, pl. /model opus 30m vagy /model low 5m.'
+  if (!out.choice && !out.effort) return T.noTarget[lang]
   return out
 }
 
@@ -229,7 +449,7 @@ export interface HoldState {
 
 export type HoldRead = { state: HoldState | null; error?: string }
 
-export function readHold(file: string): HoldRead {
+export function readHold(file: string, lang: CommandLang = commandLang()): HoldRead {
   if (!existsSync(file)) return { state: null }
   try {
     const p = JSON.parse(readFileSync(file, 'utf-8')) as Partial<HoldState>
@@ -239,16 +459,16 @@ export function readHold(file: string): HoldRead {
     // session pane (`send-keys -l`, newlines included) on expiry and on
     // /model back.
     if (hasModel && (!isValidModelId(p.model) || !isValidModelId(p.revert_to))) {
-      return { state: null, error: 'érvénytelen modell-azonosító a tartás-fájlban (model vagy revert_to)' }
+      return { state: null, error: MODEL_TEXT.holdBadModel[lang] }
     }
     // The effort values are typed into the pane the same way (`/effort <v>`).
     const effortOk = (v: unknown) => v === undefined || v === null || v === EFFORT_AUTO || (EFFORT_LEVELS as readonly string[]).includes(v as string)
     if (!effortOk(p.effort) || !effortOk(p.revert_effort)) {
-      return { state: null, error: 'érvénytelen effort-érték a tartás-fájlban (effort vagy revert_effort)' }
+      return { state: null, error: MODEL_TEXT.holdBadEffort[lang] }
     }
     const hasEffort = typeof p.effort === 'string'
     if ((!hasModel && !hasEffort) || typeof p.until !== 'number' || !Number.isFinite(p.until)) {
-      return { state: null, error: 'hiányzó vagy hibás mező (model+revert_to vagy effort, és until)' }
+      return { state: null, error: MODEL_TEXT.holdBadField[lang] }
     }
     return {
       state: {
@@ -289,11 +509,11 @@ export function readAutoCompactWindow(): number | null {
   } catch { return null }
 }
 
-export function windowWarning(modelId: string, autoCompactWindow: number | null): string | null {
+export function windowWarning(modelId: string, autoCompactWindow: number | null, lang: CommandLang = commandLang()): string | null {
   if (autoCompactWindow === null) return null
   const limit = contextLimitForModel(modelId)
   return limit < autoCompactWindow
-    ? `Figyelem: a(z) ${modelId} kontextus-ablaka (${formatTokens(limit)}) kisebb, mint a beállított tömörítési határ (${formatTokens(autoCompactWindow)}); a Claude Code ilyenkor szó nélkül levágja a kontextust.`
+    ? MODEL_TEXT.windowWarning[lang](modelId, formatTokens(limit), formatTokens(autoCompactWindow))
     : null
 }
 
@@ -451,8 +671,8 @@ async function sendModel(modelId: string, deps: ModelDeps): Promise<SendOutcome>
 
 // The owner-facing text when the confirmation stayed open: the session takes no
 // message until someone answers it, so the reply says how.
-function confirmStuckText(modelId: string, deps: ModelDeps): string {
-  return `Figyelem: a Claude Code megerősítést kért a váltáshoz (${shortName(modelId, deps)}, „Switch model?”), és az ablak a válaszom után is nyitva maradt. Amíg nyitva van, a fő session nem fogad üzenetet. Kézi feloldás a gépen: tmux send-keys -t ${mainSessionName()} 1`
+function confirmStuckText(modelId: string, deps: ModelDeps, lang: CommandLang): string {
+  return MODEL_TEXT.confirmStuck[lang](shortName(modelId, deps), mainSessionName())
 }
 
 // Short name for an id (opus, sonnet) from the choice list; the id when unknown.
@@ -465,17 +685,17 @@ function shortName(id: string | null, deps: ModelDeps): string {
 }
 
 // "16:20" when it is today, "09. 25. 16:20" otherwise (same as the /model view).
-function clockShort(ms: number, now: number): string {
-  const a = formatDayClock(ms), b = formatDayClock(now)
+function clockShort(ms: number, now: number, lang: CommandLang): string {
+  const a = formatDayClock(ms, undefined, lang), b = formatDayClock(now, undefined, lang)
   return a.slice(0, -5) === b.slice(0, -5) ? a.slice(-5) : a
 }
 
-function effortName(level: string): string {
-  return level === EFFORT_AUTO ? 'alap (auto)' : level
+function effortName(level: string, lang: CommandLang): string {
+  return level === EFFORT_AUTO ? MODEL_TEXT.effortAuto[lang] : level
 }
 
-function rejectedText(modelId: string, why: string): string {
-  return `Nem váltottam: a Claude Code elutasította a(z) ${modelId} modellt${why ? ` (${why})` : ''}.`
+function rejectedText(modelId: string, why: string, lang: CommandLang): string {
+  return MODEL_TEXT.rejected[lang](modelId, why)
 }
 
 // A hold that expired while the session was busy: the Stop hook reports the
@@ -514,47 +734,48 @@ const fail = (text: string): StepResult => ({ ok: false, text })
 const failBusy = (text: string): StepResult => ({ ok: false, text, busy: true })
 const ok = (text: string): StepResult => ({ ok: true, text })
 
-export async function setModel(args: string[], deps: ModelDeps = liveModelDeps): Promise<StepResult> {
+export async function setModel(args: string[], deps: ModelDeps = liveModelDeps, lang: CommandLang = commandLang()): Promise<StepResult> {
+  const T = MODEL_TEXT
   const configured = deps.configured()
   let list: ChoiceList
   try {
     list = readModelChoices(deps.choicesFile, configured)
   } catch (err) {
-    return fail(`Nem váltottam: a választék olvashatatlan (${err instanceof Error ? err.message : String(err)}).`)
+    return fail(T.choicesUnreadable[lang](err instanceof Error ? err.message : String(err)))
   }
-  const parsed = parseModelArgs(args, list)
+  const parsed = parseModelArgs(args, list, lang)
   if (typeof parsed === 'string') return fail(parsed)
   const { choice, hold } = parsed
   let effort = parsed.effort
-  if (choice && !isValidModelId(choice.id)) return fail(`Nem váltottam: érvénytelen modell-azonosító: ${choice.id}`)
+  if (choice && !isValidModelId(choice.id)) return fail(T.badChoiceId[lang](choice.id))
   let effortDropped: string | null = null
   if (effort) {
-    const target = choice?.id ?? readHold(deps.holdFile).state?.model ?? configured
+    const target = choice?.id ?? readHold(deps.holdFile, lang).state?.model ?? configured
     if (!modelSupportsEffort(target)) {
-      if (!choice) return fail(`Nem állítottam: a most futó ${shortName(target, deps)} nem támogat effortot.`)
+      if (!choice) return fail(T.noEffortSupport[lang](shortName(target, deps)))
       effortDropped = effort
       effort = null
     }
   }
   const now = deps.now()
   const verdict = deps.quiet(now)
-  if (!verdict.quiet) return failBusy(`Nem váltottam: a session ${humanBusy(verdict.reason)}.`)
+  if (!verdict.quiet) return failBusy(T.busySwitch[lang](humanBusy(verdict.reason, lang)))
 
   const lines: string[] = []
   let acked = false
   if (choice) {
     const out = await sendModel(choice.id, deps)
-    if (out.rejected !== null) return fail(rejectedText(choice.id, out.rejected))
+    if (out.rejected !== null) return fail(rejectedText(choice.id, out.rejected, lang))
     // No /effort into an open dialog, no hold: the owner first has to unblock it.
-    if (out.confirmStuck) return fail(confirmStuckText(choice.id, deps))
+    if (out.confirmStuck) return fail(confirmStuckText(choice.id, deps, lang))
     acked = out.acked
-    lines.push(acked ? `Átváltva: ${choice.name}.` : `Elküldve: ${choice.name} (a Claude Code még nem igazolta vissza).`)
-    if (effortDropped) lines.push(`A ${choice.name} nem támogat effortot, a(z) ${effortDropped} szintet nem küldtem el.`)
+    lines.push(acked ? T.switched[lang](choice.name) : T.sentUnacked[lang](choice.name))
+    if (effortDropped) lines.push(T.effortDropped[lang](choice.name, effortDropped))
   }
   if (effort) {
     await deps.send(`/effort ${effort}`)
     writeEffortSent(effortSentFileFor(deps.lastSentFile), effort, now)
-    lines.push(`Effort: ${effort}.`)
+    lines.push(T.effortSet[lang](effort))
   }
 
   const baseEffort = deps.configuredEffort()
@@ -563,8 +784,8 @@ export async function setModel(args: string[], deps: ModelDeps = liveModelDeps):
     clearHold(deps.holdFile)
     deps.scheduleExpiry(null)
     lines.push(choice
-      ? `Tartós: újraindulás után is ${choice.name} indul.`
-      : 'A „keep” csak a modellre vonatkozik; az effort a session következő újraindulásáig marad.')
+      ? T.keepModel[lang](choice.name)
+      : T.keepEffortOnly[lang])
   } else {
     const minutes = hold ?? choice?.defaultHoldMinutes ?? DEFAULT_HOLD_MINUTES
     const until = now + minutes * 60_000
@@ -574,25 +795,26 @@ export async function setModel(args: string[], deps: ModelDeps = liveModelDeps):
       until, set_at: now, verify_pending: choice !== null, blocked_since: null, block_alert_at: null,
     })
     deps.scheduleExpiry(until)
-    const back = [choice ? shortName(configured, deps) : null, effort ? `effort ${effortName(baseEffort ?? EFFORT_AUTO)}` : null]
+    const back = [choice ? shortName(configured, deps) : null, effort ? `effort ${effortName(baseEffort ?? EFFORT_AUTO, lang)}` : null]
       .filter(Boolean).join(', ')
-    lines.push(`Ideiglenes: ${clockShort(until, now)}-ig (${formatSpan(minutes * 60)}), utána vissza: ${back}.`)
+    lines.push(T.temporary[lang](clockShort(until, now, lang), formatSpan(minutes * 60, lang), back))
   }
-  if (choice) lines.push('Ha a következő kör mást mér, szólok.')
-  const warn = choice ? windowWarning(choice.id, deps.autoCompactWindow()) : null
+  if (choice) lines.push(T.willReport[lang])
+  const warn = choice ? windowWarning(choice.id, deps.autoCompactWindow(), lang) : null
   if (warn) lines.push(warn)
   return ok(lines.join('\n'))
 }
 
 // ---- /model back --------------------------------------------------------------
 
-export async function modelBack(deps: ModelDeps = liveModelDeps): Promise<StepResult> {
+export async function modelBack(deps: ModelDeps = liveModelDeps, lang: CommandLang = commandLang()): Promise<StepResult> {
+  const T = MODEL_TEXT
   const now = deps.now()
-  const { state, error } = readHold(deps.holdFile)
-  if (error) return fail(`Nem váltottam: a main-model-hold.json olvashatatlan (${error}).`)
+  const { state, error } = readHold(deps.holdFile, lang)
+  if (error) return fail(T.holdUnreadable[lang](error))
   const base = state?.revert_to ?? deps.configured()
   const measured = deps.measured()
-  if (!state && measured && !modelsDiffer(base, measured)) return ok(`Már az alapmodell fut: ${shortName(measured, deps)}.`)
+  if (!state && measured && !modelsDiffer(base, measured)) return ok(T.alreadyBase[lang](shortName(measured, deps)))
   const verdict = deps.quiet(now)
   if (!verdict.quiet) {
     if (state) {
@@ -600,9 +822,9 @@ export async function modelBack(deps: ModelDeps = liveModelDeps): Promise<StepRe
       // ok, not fail: the owner's "default" took effect (the revert is armed),
       // so a queued model write must be dropped by withRetry -- measured on the
       // test bot: a queued /gyors survived this reply and would have switched.
-      return ok(`A session ${humanBusy(verdict.reason)}; a visszaváltás megtörténik, amint szabad.`)
+      return ok(T.backWhenFree[lang](humanBusy(verdict.reason, lang)))
     }
-    return failBusy(`Nem váltottam: a session ${humanBusy(verdict.reason)}.`)
+    return failBusy(T.busySwitch[lang](humanBusy(verdict.reason, lang)))
   }
   const lines: string[] = []
   // An effort-only hold has no model to put back.
@@ -612,12 +834,12 @@ export async function modelBack(deps: ModelDeps = liveModelDeps): Promise<StepRe
     // the configured model (the app .env), and nothing checked it before it was
     // typed into the session.
     // The value is quoted and cut: it is not a model id, so it is not echoed raw.
-    if (!isValidModelId(base)) return fail(`Nem váltottam: érvénytelen modell-azonosító a konfigurációban: ${JSON.stringify(String(base).slice(0, 60))}`)
+    if (!isValidModelId(base)) return fail(T.badConfigId[lang](JSON.stringify(String(base).slice(0, 60))))
     const out = await sendModel(base, deps)
-    if (out.rejected !== null) return fail(rejectedText(base, out.rejected))
-    if (out.confirmStuck) return fail(confirmStuckText(base, deps))
+    if (out.rejected !== null) return fail(rejectedText(base, out.rejected, lang))
+    if (out.confirmStuck) return fail(confirmStuckText(base, deps, lang))
     const acked = out.acked
-    lines.push(`${acked ? `Visszaváltva: ${shortName(base, deps)}` : `Elküldve: vissza ${shortName(base, deps)}-ra (a Claude Code még nem igazolta vissza)`}${state ? ', a tartás törölve' : ''}.`)
+    lines.push(`${acked ? T.backAcked[lang](shortName(base, deps)) : T.backSent[lang](shortName(base, deps))}${state ? T.holdCleared[lang] : ''}.`)
   }
   // /model default puts the effort back too, when there is a base to put back.
   if (state?.effort) {
@@ -625,7 +847,7 @@ export async function modelBack(deps: ModelDeps = liveModelDeps): Promise<StepRe
     const back = state.revert_effort ?? EFFORT_AUTO
     await deps.send(`/effort ${back}`)
     recordEffortReset(deps, back)
-    lines.push(`Effort vissza: ${effortName(back)}.`)
+    lines.push(T.effortBack[lang](effortName(back, lang)))
   }
   clearHold(deps.holdFile)
   deps.scheduleExpiry(null)
@@ -634,16 +856,17 @@ export async function modelBack(deps: ModelDeps = liveModelDeps): Promise<StepRe
 
 // ---- /model effort ------------------------------------------------------------
 
-export async function setEffort(level: string | undefined, deps: ModelDeps = liveModelDeps): Promise<StepResult> {
+export async function setEffort(level: string | undefined, deps: ModelDeps = liveModelDeps, lang: CommandLang = commandLang()): Promise<StepResult> {
+  const T = MODEL_TEXT
   const l = (level ?? '').toLowerCase()
-  if (!(EFFORT_LEVELS as readonly string[]).includes(l)) return fail(`Használat: /model effort <${EFFORT_LEVELS.join('|')}>`)
-  const running = readHold(deps.holdFile).state?.model ?? deps.configured()
-  if (!modelSupportsEffort(running)) return fail(`Nem állítottam: a most futó ${shortName(running, deps)} nem támogat effortot.`)
+  if (!(EFFORT_LEVELS as readonly string[]).includes(l)) return fail(T.effortUsage[lang](EFFORT_LEVELS.join('|')))
+  const running = readHold(deps.holdFile, lang).state?.model ?? deps.configured()
+  if (!modelSupportsEffort(running)) return fail(T.noEffortSupport[lang](shortName(running, deps)))
   const verdict = deps.quiet(deps.now())
-  if (!verdict.quiet) return failBusy(`Nem állítottam: a session ${humanBusy(verdict.reason)}.`)
+  if (!verdict.quiet) return failBusy(T.busySet[lang](humanBusy(verdict.reason, lang)))
   await deps.send(`/effort ${l}`)
   writeEffortSent(effortSentFileFor(deps.lastSentFile), l, deps.now())
-  return ok(`Effort: ${l}.`)
+  return ok(T.effortSet[lang](l))
 }
 
 // The last /effort sent, for the /model status: the CLI's effort is not in the
@@ -706,8 +929,9 @@ export type SweepOutcome =
 
 let corruptLogged = false
 
-export async function sweepModelHold(nowMs: number, deps: ModelDeps = liveModelDeps): Promise<SweepOutcome> {
-  const { state, error } = readHold(deps.holdFile)
+export async function sweepModelHold(nowMs: number, deps: ModelDeps = liveModelDeps, lang: CommandLang = commandLang()): Promise<SweepOutcome> {
+  const T = MODEL_TEXT
+  const { state, error } = readHold(deps.holdFile, lang)
   if (error) {
     // Corrupt hold: say so, do NOT switch anything (no guessing the base).
     if (!corruptLogged) {
@@ -727,7 +951,7 @@ export async function sweepModelHold(nowMs: number, deps: ModelDeps = liveModelD
       s = { ...s, verify_pending: false }
       writeHold(deps.holdFile, s)
       if (modelsDiffer(s.model as string, measured)) {
-        await deps.notify(`Figyelem: a váltás után ${shortName(measured, deps)} fut, nem ${shortName(s.model, deps)}. A tartás marad, lejáratkor visszaváltok: ${shortName(s.revert_to, deps)}.`)
+        await deps.notify(T.mismatch[lang](shortName(measured, deps), shortName(s.model, deps), shortName(s.revert_to, deps)))
         outcome = 'mismatch'
       } else {
         // The switch reply already carried the CLI's own acknowledgement; a
@@ -757,7 +981,7 @@ export async function sweepModelHold(nowMs: number, deps: ModelDeps = liveModelD
     const alertDue = nowMs - since >= BLOCK_ALERT_MS && s.block_alert_at === null
     writeHold(deps.holdFile, { ...s, blocked_since: since, block_alert_at: alertDue ? nowMs : s.block_alert_at })
     if (alertDue) {
-      await deps.notify(`A modell-tartás ${formatDayClock(s.until)}-kor lejárt, de a session ${Math.round((nowMs - since) / 60_000)} perce foglalt (${humanBusy(verdict.reason)}); a visszaváltás (${shortName(s.revert_to, deps)}) vár. Mi fut: /runs`)
+      await deps.notify(T.blockAlert[lang](formatDayClock(s.until, undefined, lang), Math.round((nowMs - since) / 60_000), humanBusy(verdict.reason, lang), shortName(s.revert_to, deps)))
       return 'block-alerted'
     }
     return 'blocked'
@@ -771,23 +995,23 @@ export async function sweepModelHold(nowMs: number, deps: ModelDeps = liveModelD
       // cleared: answering the dialog completes this very revert.
       clearHold(deps.holdFile)
       deps.scheduleExpiry(null)
-      await deps.notify(`A tartás lejárt, a visszaváltás elakadt. ${confirmStuckText(s.revert_to, deps)}`)
+      await deps.notify(T.stuckExpired[lang](confirmStuckText(s.revert_to, deps, lang)))
       return 'confirm-stuck'
     }
     const acked = out.acked
     parts.push(acked
-      ? `visszaváltva ${shortName(s.model, deps)} -> ${shortName(s.revert_to, deps)}`
-      : `vissza ${shortName(s.revert_to, deps)}-ra elküldve (a Claude Code még nem igazolta vissza)`)
+      ? T.sweepBackAcked[lang](shortName(s.model, deps), shortName(s.revert_to, deps))
+      : T.sweepBackSent[lang](shortName(s.revert_to, deps)))
   }
   if (s.effort) {
     const back = s.revert_effort ?? EFFORT_AUTO
     await deps.send(`/effort ${back}`)
     recordEffortReset(deps, back)
-    parts.push(`effort vissza: ${effortName(back)}`)
+    parts.push(T.sweepEffortBack[lang](effortName(back, lang)))
   }
   clearHold(deps.holdFile)
   deps.scheduleExpiry(null)
-  await deps.notify(`A tartás lejárt: ${parts.join(' · ')}.`)
+  await deps.notify(T.holdExpired[lang](parts.join(' · ')))
   return 'reverted'
 }
 
@@ -817,7 +1041,7 @@ export function supersedes(ranText: string, queuedText: string): boolean {
   return touchesOf(queuedText).some(x => ran.includes(x))
 }
 
-export function withRetry(text: string, r: StepResult, ctx: PendingOrigin & { now: number; deferWrite?: (text: string) => void }, file: string = PENDING_WRITE_FILE): string {
+export function withRetry(text: string, r: StepResult, ctx: PendingOrigin & { now: number; deferWrite?: (text: string) => void }, file: string = PENDING_WRITE_FILE, lang: CommandLang = commandLang()): string {
   // The owner's latest word wins: a write that went through drops an older
   // one still queued for the turn end (measured on the test bot: a queued
   // "/model low 5m" outlived the "/model default" typed after it, and would
@@ -830,26 +1054,26 @@ export function withRetry(text: string, r: StepResult, ctx: PendingOrigin & { no
       clearPendingWrite(file)
       tellDropped(stale, text)
       logger.info({ dropped: loggedCommand(stale.text), by: loggedCommand(text) }, 'pending-write: dropped, a later write ran')
-      return `${r.text}\n(A sorban várakozó „${stale.text}” törölve: ez a parancs felülírta.)`
+      return `${r.text}\n${MODEL_TEXT.superseded[lang](stale.text)}`
     }
     return r.text
   }
   if (!r.busy) return r.text
   if (ctx.deferWrite) ctx.deferWrite(text)
   else queuePendingWrite(text, ctx, ctx.now, file)
-  return `${r.text} A kör végén megpróbálom, és szólok az eredményről (legfeljebb ${Math.round(PENDING_WRITE_TTL_MS / 60_000)} percig).`
+  return `${r.text} ${MODEL_TEXT.retryLater[lang](Math.round(PENDING_WRITE_TTL_MS / 60_000))}`
 }
 
-export function registerModelWriteCommands(): void {
+export function registerModelWriteCommands(lang: CommandLang = commandLang()): void {
   registerCommand({
-    name: 'model', kind: 'write', usage: `/model [<választás>] [<${EFFORT_LEVELS.join('|')}>] [<idő>|keep]`,
-    description: 'modell és/vagy effort; alapból 2 óra, majd vissza; keep = tartós (.env)',
+    name: 'model', kind: 'write', usage: MODEL_TEXT.usageSet[lang](EFFORT_LEVELS.join('|')),
+    description: MODEL_TEXT.descSet[lang],
     matches: args => args.length > 0 && !['back', 'default', 'details'].includes(args[0].toLowerCase()),
     touches: ['model'],
     run: async (ctx, args) => ctx.reply(withRetry(`/model ${args.join(' ')}`, await setModel(args), ctx)),
   })
   registerCommand({
-    name: 'model', kind: 'write', usage: '/model default', description: 'azonnal vissza az alapmodellre (és az alap effortra)',
+    name: 'model', kind: 'write', usage: '/model default', description: MODEL_TEXT.descDefault[lang],
     matches: args => ['back', 'default'].includes(args[0]?.toLowerCase() ?? ''),
     touches: ['model'],
     run: async ctx => ctx.reply(withRetry('/model default', await modelBack(), ctx)),

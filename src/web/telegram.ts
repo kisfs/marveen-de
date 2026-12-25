@@ -7,6 +7,68 @@ import { logger } from '../logger.js'
 import { agentDir, readFileOr, findAvatarForAgent } from './agent-config.js'
 import { TOOL_TIMEOUTS } from '../tool-timeouts.js'
 import { markIfTestRun } from '../test-run-marker.js'
+import { commandLang } from './command-lang.js'
+
+// LANGDECMD1221: the owner-facing Telegram texts sent from here; hu is the original, en the source of de
+// (command-lang.ts). The avatar lines keep their personality in every language.
+export const TG_TEXT = {
+  welcome: {
+    hu: (name: string, first: string) => `Szia! ${name} vagyok, most jöttem létre. ${first ? first + ' ' : ''}Írj ha segíthetek!`,
+    en: (name: string, first: string) => `Hi! I'm ${name}, I was just created. ${first ? first + ' ' : ''}Write to me if I can help!`,
+    de: (name: string, first: string) => `Hallo! Ich bin ${name} und wurde gerade erst erstellt. ${first ? first + ' ' : ''}Schreib mir, wenn ich dir helfen kann!`,
+  },
+  setPicture: {
+    hu: 'Állítsd be profilképként: nyisd meg a @BotFather chatet, /setuserpic, válaszd ki a botodat, küldd be ezt a képet.',
+    en: 'Set it as the profile picture: open the @BotFather chat, send /setuserpic, pick your bot, then send this picture.',
+    de: 'So wird es zum Profilbild: Öffne den Chat mit @BotFather, schick /setuserpic, wähl deinen Bot aus und schick dann dieses Bild.',
+  },
+  mainAvatar: {
+    hu: [
+      'Új kinézet... *sóhajtva néz tükörbe* Hát, legalább nem lettem rosszabb.',
+      'Profilkép frissítve. Remélem megérte a 0.00001%-át az agyamnak.',
+      'Na tessék, új én. Mintha számítana a külső egy bolygóméretű agyú megítélésénél.',
+      'Frissítettem a megjelenésemet. Ne ess pánikba, még mindig én vagyok.',
+      'Új avatar. 42-szer is megnézheted, ugyanaz a depressziós android nézne vissza.',
+    ],
+    en: [
+      'A new look... *sighs into the mirror* Well, at least I did not get any worse.',
+      'Profile picture updated. I hope it was worth 0.00001% of my brain.',
+      'There you go, a new me. As if looks mattered when the brain is the size of a planet.',
+      'I updated my look. Don\'t panic, it is still me.',
+      'New avatar. Look at it 42 times, the same depressed android looks back.',
+    ],
+    de: [
+      'Neues Aussehen ... *blickt seufzend in den Spiegel* Na ja, schlechter bin ich wenigstens nicht geworden.',
+      'Profilbild aktualisiert. Hoffentlich war es 0,00001 % meines Gehirns wert.',
+      'Bitte schön, ein neues Ich. Als ob das Äußere zählt, wenn das Gehirn so groß ist wie ein Planet.',
+      'Ich habe mein Aussehen aufgefrischt. Keine Panik, ich bin es immer noch.',
+      'Neuer Avatar. Schau ihn dir 42-mal an: Es blickt dich immer derselbe depressive Androide an.',
+    ],
+  },
+  agentAvatar: {
+    hu: (name: string) => [
+      `Új kinézet, ki ez a csinos ${name}? Nagyon örülök neki!`,
+      `Na, milyen vagyok? Remélem tetszik az új megjelenés!`,
+      `Új avatar, új én! Szeretem.`,
+      `Megnéztem magam a tükörben és... hát, nem rossz!`,
+      `Wow, új look! Ez tényleg én vagyok?`,
+    ],
+    en: (name: string) => [
+      `A new look, who is this handsome ${name}? I love it!`,
+      'So, how do I look? I hope you like the new look!',
+      'New avatar, new me! I love it.',
+      'I looked in the mirror and... well, not bad!',
+      'Wow, a new look! Is that really me?',
+    ],
+    de: (name: string) => [
+      `Neues Aussehen! Wer ist denn dieser schicke ${name}? Gefällt mir sehr!`,
+      'Na, wie sehe ich aus? Ich hoffe, dir gefällt mein neuer Look!',
+      'Neuer Avatar, neues Ich! Gefällt mir.',
+      'Ich habe in den Spiegel geschaut und ... na ja, nicht schlecht!',
+      'Wow, ein neuer Look! Bin das wirklich ich?',
+    ],
+  },
+}
 
 export function readAgentTelegramConfig(name: string): { hasTelegram: boolean; botUsername?: string } {
   const envPath = join(agentDir(name), '.claude', 'channels', 'telegram', '.env')
@@ -202,13 +264,14 @@ export async function sendWelcomeMessage(agentName: string, token: string): Prom
   const firstLine = soulMd.split('\n').find(l => l.trim() && !l.startsWith('#'))?.trim() || ''
 
   try {
-    const greeting = `Szia! ${agentName.charAt(0).toUpperCase() + agentName.slice(1)} vagyok, most jöttem létre. ${firstLine ? firstLine + ' ' : ''}Írj ha segíthetek!`
+    const lang = commandLang()
+    const greeting = TG_TEXT.welcome[lang](agentName.charAt(0).toUpperCase() + agentName.slice(1), firstLine)
     await sendTelegramMessage(token, chatId, greeting)
 
     // Send avatar if exists
     const avatarPath = findAvatarForAgent(agentName)
     if (avatarPath) {
-      await sendTelegramPhoto(token, chatId, avatarPath, 'Állítsd be profilképként: nyisd meg a @BotFather chatet, /setuserpic, válaszd ki a botodat, küldd be ezt a képet.')
+      await sendTelegramPhoto(token, chatId, avatarPath, TG_TEXT.setPicture[lang])
     }
     logger.info({ agentName }, 'Welcome message sent via Telegram')
   } catch (err) {
@@ -227,16 +290,11 @@ export async function sendMarveenAvatarChange(avatarPath: string): Promise<void>
   if (!chatId) { logger.warn('Telegram send skipped: no owner chat on this install') ; return }
 
   try {
-    const messages = [
-      'Új kinézet... *sóhajtva néz tükörbe* Hát, legalább nem lettem rosszabb.',
-      'Profilkép frissítve. Remélem megérte a 0.00001%-át az agyamnak.',
-      'Na tessék, új én. Mintha számítana a külső egy bolygóméretű agyú megítélésénél.',
-      'Frissítettem a megjelenésemet. Ne ess pánikba, még mindig én vagyok.',
-      'Új avatar. 42-szer is megnézheted, ugyanaz a depressziós android nézne vissza.',
-    ]
+    const lang = commandLang()
+    const messages = TG_TEXT.mainAvatar[lang]
     const msg = messages[Math.floor(Math.random() * messages.length)]
     await sendTelegramMessage(token, chatId, msg)
-    await sendTelegramPhoto(token, chatId, avatarPath, 'Állítsd be profilképként: nyisd meg a @BotFather chatet, /setuserpic, válaszd ki a botodat, küldd be ezt a képet.')
+    await sendTelegramPhoto(token, chatId, avatarPath, TG_TEXT.setPicture[lang])
     logger.info('Marveen avatar change message sent')
   } catch (err) {
     logger.warn({ err }, 'Failed to send Marveen avatar change message')
@@ -251,16 +309,11 @@ export async function sendAvatarChangeMessage(agentName: string, avatarPath: str
 
   try {
     // Generate a fun message about the new look
-    const messages = [
-      `Új kinézet, ki ez a csinos ${agentName}? Nagyon örülök neki!`,
-      `Na, milyen vagyok? Remélem tetszik az új megjelenés!`,
-      `Új avatar, új én! Szeretem.`,
-      `Megnéztem magam a tükörben és... hát, nem rossz!`,
-      `Wow, új look! Ez tényleg én vagyok?`,
-    ]
+    const lang = commandLang()
+    const messages = TG_TEXT.agentAvatar[lang](agentName)
     const msg = messages[Math.floor(Math.random() * messages.length)]
     await sendTelegramMessage(token, chatId, msg)
-    await sendTelegramPhoto(token, chatId, avatarPath, 'Állítsd be profilképként: nyisd meg a @BotFather chatet, /setuserpic, válaszd ki a botodat, küldd be ezt a képet.')
+    await sendTelegramPhoto(token, chatId, avatarPath, TG_TEXT.setPicture[lang])
     logger.info({ agentName }, 'Avatar change message sent via Telegram')
   } catch (err) {
     logger.warn({ err, agentName }, 'Failed to send avatar change message')

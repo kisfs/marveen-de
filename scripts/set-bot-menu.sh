@@ -61,24 +61,32 @@ if [ -s "$DASH_TOKEN_FILE" ]; then
   [ -n "$REGISTRY_JSON" ] || echo "Registry menu unavailable (dashboard did not answer), static menu only" >&2
 fi
 
-MENU_JSON="$(REGISTRY_JSON="$REGISTRY_JSON" WEB_PORT="$WEB_PORT" python3 -c '
-import json, os
+MENU_JSON="$(REGISTRY_JSON="$REGISTRY_JSON" WEB_PORT="$WEB_PORT" INSTALL_DIR="$INSTALL_DIR" python3 -c '
+import json, os, sys
+sys.path.insert(0, os.path.join(os.environ["INSTALL_DIR"], "scripts", "hooks"))
+try:
+    from hook_lang import install_lang  # LANGDEHOOKS1221
+    DE = install_lang(os.environ["INSTALL_DIR"]) == "de"
+except Exception:
+    DE = False
+def tr(hu, de):
+    return de if DE else hu
 static = [
-    ("ujchat", "Új munkamenet indítása"),
-    ("napindito", "Azonnali reggeli napindító"),
-    ("csapat", "Ágensek listája és státusza"),
-    ("kanban", "Kanban tábla összefoglaló"),
-    ("heartbeat", "Heartbeat futtatás most"),
-    ("memoria", "Memória keresés és összefoglaló"),
+    ("ujchat", tr("Új munkamenet indítása", "Neue Sitzung starten")),
+    ("napindito", tr("Azonnali reggeli napindító", "Morgen-Briefing sofort senden")),
+    ("csapat", tr("Ágensek listája és státusza", "Liste und Status der Agenten")),
+    ("kanban", tr("Kanban tábla összefoglaló", "Zusammenfassung des Kanban-Boards")),
+    ("heartbeat", tr("Heartbeat futtatás most", "Heartbeat jetzt ausführen")),
+    ("memoria", tr("Memória keresés és összefoglaló", "Gedächtnis durchsuchen und zusammenfassen")),
     ("dashboard", "Dashboard link (localhost:" + os.environ.get("WEB_PORT", "3420") + ")"),
-    ("cancel", "Futó feladat megszakítása"),
+    ("cancel", tr("Futó feladat megszakítása", "Laufende Aufgabe abbrechen")),
 ]
 try:
     registry = [(c["command"], c["description"]) for c in json.loads(os.environ.get("REGISTRY_JSON") or "{}").get("commands", [])]
 except Exception:
     registry = []
 out, seen = [], set()
-for name, desc in [("start", "Üdvözlés és parancsok")] + registry + static:
+for name, desc in [("start", tr("Üdvözlés és parancsok", "Begrüßung und Befehle"))] + registry + static:
     if name in seen:
         continue
     seen.add(name)

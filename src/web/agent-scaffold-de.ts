@@ -2,7 +2,7 @@
 // English), chosen by AGENT_TEXT_LANG=de (ownerTextLang() === 'de', the German edition's install).
 //
 // The rules are the English file's: the code is the same in every language (every fenced line and backtick span, after
-import { appendedSectionsNote, type ScaffoldFrags, type RosterText, type PromptRecipes, type ClaudeMdFixedSectionsInput, type FleetBaseRulesEnInput } from './agent-scaffold-en.js'
+import type { ScaffoldFrags, RosterText, PromptRecipes, ClaudeMdFixedSectionsInput, FleetBaseRulesEnInput } from './agent-scaffold-en.js'
 
 export const ONE_FILE_ONE_SEND_DE = 'Eine Datei, ein Versand: Schreib sie, schick sie ab, und erst danach kommt die nächste; bereite nie zwei gleichzeitig vor (es ist dieselbe Datei, die zweite würde die erste überschreiben). Nach einem erfolgreichen Versand leert das Hilfsskript die Datei, und bei einer leeren Datei bricht es mit einem Fehler ab: Einen alten Text schickt es nie.'
 export const ONE_FILE_ONE_SEND_REF_DE = 'Eine Datei, ein Versand: Die Regel steht im Abschnitt „Dashboard-Aufrufe“.'
@@ -768,6 +768,17 @@ Verwende IMMER die Zeitzone der Installation: **${appTz}** (die ganze Installati
 Bei Heartbeats und bei jeder Aufgabe, die mit Zeitpunkten arbeitet, ist der Bash-Befehl \`TZ=${appTz} date\` VOR der Analyse Pflicht.`
 }
 
+/** appendedSectionsNote's German twin: the shared sections the server puts after the model's text, to read, not to write. */
+export function appendedSectionsNoteDe(fixed: string): string {
+  return `WICHTIG: Schreib NUR den Teil, der diesen Agenten betrifft. Der Text zwischen den <appended_sections>-Tags unten wird
+automatisch und wörtlich hinter deinem Text angefügt. Lies ihn, aber übernimm NICHTS davon, weder wörtlich noch zusammengefasst oder umformuliert,
+verwende seine Überschriften nicht und schreib nichts, was ihm widerspricht: Wo dein Text eines seiner Themen berühren würde, lass das Thema weg.
+
+<appended_sections>
+${fixed}
+</appended_sections>`
+}
+
 /** The German creation prompt of a new sub-agent's CLAUDE.md (generateClaudeMd's twin). */
 export function buildClaudeMdPromptDe(i: { name: string; description: string; model: string; ownerName: string; fixed: string }): string {
   const { name, description, model, ownerName, fixed } = i
@@ -792,7 +803,7 @@ WICHTIGE FORMATREGELN:
 - Die erste Beschreibungszeile des Agenten soll wiedergeben, was der Nutzer als Beschreibung eingegeben hat.
 - Verwende nie einen Geviertstrich (em dash), nur den einfachen Bindestrich (-).
 
-${appendedSectionsNote(fixed)}
+${appendedSectionsNoteDe(fixed)}
 
 Gib NUR den Markdown-Inhalt aus, ohne Code-Fences.`
 }

@@ -208,7 +208,7 @@ describe('where the owner is decided (pinned in source)', () => {
     expect(src('src/web/routes/commands.ts')).not.toMatch(/resolveOwnerChatId/)
     expect(src('src/web/midturn-commands.ts')).toContain('ownerIdentity: () => resolveOwnerIdentity(),')
     expect(src('src/web/midturn-commands.ts')).not.toMatch(/resolveOwnerChatId/)
-    expect(src('src/web/system-status.ts')).toContain('ownerUnsetNotice(identity)')
+    expect(src('src/web/system-status.ts')).toContain('ownerUnsetNotice(identity, lang)')
     expect(src('scripts/doctor.sh')).toContain('owner-identity')
   })
 })

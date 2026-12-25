@@ -42,6 +42,13 @@ default).
 """
 import sys, os, json, glob, time, http.client, urllib.error, urllib.request
 
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from hook_lang import install_lang  # LANGDEHOOKS1221
+except Exception:  # a legacy copy without its sibling: the old behavior
+    def install_lang(start=None):
+        return "hu"
+
 # How long a seen-<sid>-<ts>.marker outlives its turn (SLACKDUP1111). Longer
 # than the plugin's own redelivery dedup window (30 min, seen-events.json), and
 # the same hour as the watchdog's orphan sweep.
@@ -70,6 +77,13 @@ TEXTS = {
         "If there is genuinely nothing substantive to say, still send a short "
         "acknowledgement."
     )},
+    "de": {"instruction": (
+        "PFLICHT: Auf diese Slack-Nachricht hast du noch KEINE Antwort mit dem Slack-Tool "
+        "`reply` gesendet (chat_id=%s). Den Text im CLI/Transkript sieht der Benutzer in "
+        "Slack NICHT: Von dort aus wirkst du einfach eingefroren. Sende deine Antwort JETZT "
+        "mit dem Tool `reply` und der richtigen chat_id (und thread_ts, falls vorhanden). "
+        "Wenn es wirklich nichts Inhaltliches zu sagen gibt, sende trotzdem eine kurze Bestätigung."
+    )},
 }
 
 
@@ -78,6 +92,8 @@ def lang(sd):
     (written by install.sh at the install root; found by walking up from the
     state dir, which is <root>/.claude/channels/slack or
     <root>/agents/<name>/.claude/channels/slack), else hu (the repo default)."""
+    if install_lang(sd) == "de":  # LANGDEHOOKS1221: AGENT_TEXT_LANG=de, .lang says en there
+        return "de"
     v = (os.environ.get("MARVEEN_LANG") or "").strip().lower()
     if v in TEXTS:
         return v

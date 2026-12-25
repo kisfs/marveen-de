@@ -5,7 +5,8 @@
  * the agent's own text at creation (claudeMdFixedSections in agent-scaffold.ts), known by their headings. The soul block is the
  * exception: it is marked as generated, but holds the agent's own SOUL.md.
  *
- * model-suggest-own-text.test.ts runs the list below against those sections in both languages, so a new one that is
+ * model-suggest-own-text.test.ts runs the list below against those sections in Hungarian and English
+ * (agent-fixed-sections-de.test.ts in German), so a new one that is
  * missing here fails there.
  */
 const COPIED_SECTIONS = [
@@ -25,6 +26,12 @@ const COPIED_SECTIONS = [
   'deferred loading of mcp tools',
   "a new unknown sender's first message",
   'fleet rules',
+  // German (the time section keeps its English heading)
+  'gedachtnissystem',
+  'geplante aufgaben',
+  'deferred-laden von mcp-tools',
+  'die erste nachricht eines neuen, unbekannten absenders',
+  'flottenregeln',
 ]
 
 /** The id in a generated block's marker line, or null for any other line. */
